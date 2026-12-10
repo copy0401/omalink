@@ -165,7 +165,7 @@ Item {
     if (date.toDateString() === today.toDateString()) return strings.t("messages.today")
     today.setDate(today.getDate() - 1)
     if (date.toDateString() === today.toDateString()) return strings.t("messages.yesterday")
-    return Qt.formatDate(date, "ddd, MMM d, yyyy")
+    return date.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), Locale.LongFormat)
   }
 
   function displayMessages(rows) {
@@ -1995,7 +1995,7 @@ Item {
                     spacing: Style.space(6)
                     Text {
                       objectName: "messageTimestamp"
-                      text: Qt.formatTime(new Date(modelData.timestamp), root.messageTimeFormat)
+                      text: Qt.formatTime(new Date(modelData.timestamp), root.messageTimeFormat, Qt.locale(Commons.I18n.formatLocale))
                       textFormat: Text.PlainText
                       color: root.dim
                       font.family: root.readingFontFamily

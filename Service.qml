@@ -27,7 +27,7 @@ Item {
   readonly property bool diagnosticsBusy: diagnosticsProcess.running
   readonly property bool stale: lastSuccessAt > 0 && clockNow - lastSuccessAt > Math.max(60000, (panelOpen ? 3 : refreshIntervalSec) * 2000)
   readonly property string freshnessText: lastSuccessAt <= 0 ? strings.t("service.noSuccessfulRefreshYet")
-    : (stale ? strings.t("service.outdatedLastChecked") : strings.t("service.lastChecked")).arg(Qt.formatTime(new Date(lastSuccessAt), "hh:mm:ss"))
+    : (stale ? strings.t("service.outdatedLastChecked") : strings.t("service.lastChecked")).arg(Qt.formatTime(new Date(lastSuccessAt), "hh:mm:ss", Qt.locale(Commons.I18n.formatLocale)))
   readonly property string selectedDeviceId: Model.selectedDeviceId(devices, String(setting("selectedDeviceId", "")))
   readonly property var selectedEndpoint: Providers.kdeEndpoint(selectedDeviceId)
   readonly property string selectedEndpointKey: Providers.endpointKey(selectedEndpoint)
