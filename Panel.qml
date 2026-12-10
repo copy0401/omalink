@@ -12,6 +12,15 @@ import "InboxEvents.js" as InboxEvents
 
 Panel {
   id: root
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  // Translator handed to the JS models, with the shell's number formatting.
+  readonly property var l10n: ({
+    t: function(key, fallback) { return strings.t(key, fallback) },
+    tn: function(key, count, fallback) { return strings.tn(key, count, fallback) },
+    formatNumber: function(value, decimals) { return Commons.I18n.formatNumber(value, decimals) }
+  })
   moduleName: "omalink.phone"
   Component.onCompleted: InboxEvents.subscribe(root)
   Component.onDestruction: InboxEvents.unsubscribe(root)
@@ -37,7 +46,7 @@ Panel {
   }
 
   function avatarText(conversation) {
-    var title = Model.conversationTitle(conversation).trim()
+    var title = Model.conversationTitle(conversation, l10n).trim()
     var words = title.split(/\s+/)
     return (words.length > 1 ? words[0].charAt(0) + words[words.length - 1].charAt(0) : title.slice(0, 2)).toUpperCase()
   }
@@ -55,7 +64,7 @@ Panel {
     ? NotificationPolicy.normalizeSources(phone.selectedDevice.notificationSources) : null
   readonly property var notificationAppRows: notificationsReady ? NotificationPolicy.appRows(notificationSources, activePhoneRules) : []
   readonly property var notificationSummary: NotificationPolicy.summaryLines(notificationSources, phoneNotifications.length,
-    !panelContentHidden && notifications.length > 0)
+    !panelContentHidden && notifications.length > 0, l10n)
   readonly property bool notificationSectionVisible: notifications.length > 0 || notificationAppRows.length > 0
     || (notificationSources !== null && notificationSources.examined > 0)
   property bool showNotificationApps: false
@@ -90,16 +99,16 @@ Panel {
     || (phone.devices.length === 1 && phone.devices[0].id !== activePhoneId)
   readonly property string heroTitle: activePhoneId !== "" ? phone.selectedDeviceName : "OmaLink"
   readonly property string heroMeta: {
-    if (!phone.statusReady) return qsTr("Checking…")
-    if (phone.statusFailed) return qsTr("Status unavailable")
-    if (!phone.installed) return qsTr("KDE Connect not installed")
-    if (phone.stale) return qsTr("Status outdated")
-    if (activePhoneId === "") return phone.devices.length > 0 ? qsTr("Choose a phone") : qsTr("No phone connected")
+    if (!phone.statusReady) return strings.t("panel.checking")
+    if (phone.statusFailed) return strings.t("panel.statusUnavailable")
+    if (!phone.installed) return strings.t("panel.kdeConnectNotInstalled")
+    if (phone.stale) return strings.t("panel.statusOutdated")
+    if (activePhoneId === "") return phone.devices.length > 0 ? strings.t("panel.chooseAPhone") : strings.t("panel.noPhoneConnected")
     var device = phone.selectedDevice
     if (!activePhoneReady || !device) return phone.connectionText(device)
-    var parts = [qsTr("Connected")]
+    var parts = [strings.t("panel.connected")]
     if (device.battery && device.battery.charge !== null && device.battery.charge !== undefined)
-      parts.push(Model.batteryText(device))
+      parts.push(Model.batteryText(device, l10n))
     if (Model.connectivityText(device) !== "") parts.push(Model.connectivityText(device))
     return parts.join(" · ")
   }
@@ -126,7 +135,7 @@ Panel {
     if (!blueFerryEnabled || !blueFerry.canReadHistory || backendOwner !== blueFerry.backendOwner) return
     root.close()
     bar.shell.summon("omalink.phone", JSON.stringify({endpoint:endpoint, backendOwner:backendOwner,
-      deviceName:"BlueFerry local history"}))
+      deviceName:strings.t("panel.blueFerryLocalHistory")}))
   }
   onMessagesReadyChanged: invalidatePhoneReads()
   onActivePhoneIdChanged: {
@@ -168,12 +177,12 @@ Panel {
   function persistSelection(deviceId, deviceName) {
     if (!Model.validDeviceId(deviceId)) return
     persistEntry({selectedDeviceId: deviceId, selectedDeviceName: String(deviceName).slice(0, 256)},
-      qsTr("Phone selected for this session; could not save the preference."))
+      strings.t("panel.phoneSelectedForThisSessionCouldNotSaveThePrefer"))
   }
 
   function persistNotificationRules(rules) {
     persistEntry({notifyAppRules: Object.keys(rules).length > 0 ? rules : undefined},
-      qsTr("App rule applied for this session; could not save the preference."))
+      strings.t("panel.appRuleAppliedForThisSessionCouldNotSaveThePrefe"))
   }
 
   // Rules belong to the selected phone and only change what OmaLink shows.
@@ -181,7 +190,7 @@ Panel {
     if (!Model.validDeviceId(activePhoneId)) return
     var rules = phone.notifyRulesWith(activePhoneId, key, state, label)
     if (rules === null) {
-      phone.actionStatus = qsTr("Could not save this app rule. OmaLink keeps up to 100 app rules on up to 16 phones.")
+      phone.actionStatus = strings.t("panel.couldNotSaveThisAppRuleOmaLinkKeepsUpTo100AppRul")
       return
     }
     persistNotificationRules(rules)
@@ -193,8 +202,8 @@ Panel {
   function syncNotificationApps() {
     var rows = panelContentHidden || !showNotificationApps ? [] : notificationAppRows
     for (var i = 0; i < rows.length; i++) {
-      var row = {key: rows[i].key, label: rows[i].label, detail: NotificationPolicy.appRowDetail(rows[i]),
-        status: NotificationPolicy.appRowStatus(rows[i]), rule: rows[i].state}
+      var row = {key: rows[i].key, label: rows[i].label, detail: NotificationPolicy.appRowDetail(rows[i], l10n),
+        status: NotificationPolicy.appRowStatus(rows[i], l10n), rule: rows[i].state}
       var found = -1
       for (var j = i; j < notificationAppModel.count && found === -1; j++)
         if (notificationAppModel.get(j).key === row.key) found = j
@@ -332,7 +341,7 @@ Panel {
     payload.deviceId = activePhoneId
     payload.deviceName = phone.selectedDeviceName
     if (!bar || !bar.shell || !bar.shell.summon("omalink.phone", JSON.stringify(payload))) {
-      phone.actionStatus = qsTr("Could not open Messages. Please try again.")
+      phone.actionStatus = strings.t("panel.couldNotOpenMessagesPleaseTryAgain")
       return false
     }
     root.close()
@@ -342,7 +351,7 @@ Panel {
   function openMessageEntry(entry) {
     if (!entry) return false
     var payload = entry.notificationOnly
-      ? {conversationHint: Model.conversationTitle(entry)} : {threadId: entry.threadId}
+      ? {conversationHint: Model.conversationTitle(entry, l10n)} : {threadId: entry.threadId}
     payload.readEntry = {timestamp: entry.timestamp, notificationIds: entry.notificationIds || []}
     return openMessages(payload)
   }
@@ -550,14 +559,14 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.activePhoneId !== "" && phone.installed
             iconText: "󰏲"
-            tooltipText: enabled ? qsTr("Ring phone") : phone.capabilityText(root.activePhoneId, "ring")
+            tooltipText: enabled ? strings.t("panel.ringPhone") : phone.capabilityText(root.activePhoneId, "ring")
             enabled: phone.canUseCapability(root.activePhoneId, "ring") && !phone.actionBusy
             focusable: true
             bordered: true
             foreground: root.foreground
             fontFamily: root.fontFamily
             Accessible.role: Accessible.Button
-            Accessible.name: qsTr("Ring %1").arg(phone.selectedDeviceName)
+            Accessible.name: strings.t("panel.ring").arg(phone.selectedDeviceName)
             onClicked: phone.ring(root.activePhoneId)
           }
         }
@@ -578,7 +587,7 @@ Panel {
         Text {
           visible: phone.statusReady && !phone.installed && !phone.statusFailed
           Layout.fillWidth: true
-          text: qsTr("Install kdeconnect, jq and python-dbus, then open pairing to connect your phone.")
+          text: strings.t("panel.installKdeconnectJqAndPythonDbusThenOpenPairingT")
           textFormat: Text.PlainText
           color: root.dim
           font.family: root.readingFontFamily
@@ -589,7 +598,7 @@ Panel {
         Text {
           visible: phone.installed && !phone.statusFailed && phone.devices.length === 0 && root.activePhoneId === ""
           Layout.fillWidth: true
-          text: qsTr("Open KDE Connect on your Android phone or iPhone, then open pairing. Keep the iPhone app open during setup. KDE Connect messaging requires Android.")
+          text: strings.t("panel.openKDEConnectOnYourAndroidPhoneOrIPhoneThenOpen")
           textFormat: Text.PlainText
           color: root.dim
           font.family: root.readingFontFamily
@@ -610,7 +619,7 @@ Panel {
 
         Button {
           visible: phone.statusFailed || (root.activePhoneId !== "" && !root.activePhoneReady)
-          text: phone.refreshing ? qsTr("Refreshing…") : qsTr("Refresh connection")
+          text: phone.refreshing ? strings.t("panel.refreshing") : strings.t("panel.refreshConnection")
           iconText: "󰑐"
           enabled: !phone.refreshing
           opacity: enabled ? 1.0 : 0.5
@@ -625,7 +634,7 @@ Panel {
 
         Button {
           visible: phone.installed && phone.devices.length === 0 && root.activePhoneId === ""
-          text: qsTr("Open pairing")
+          text: strings.t("panel.openPairing")
           iconText: "󰌘"
           bordered: true
           focusable: true
@@ -655,7 +664,7 @@ Panel {
               fontSize: root.labelSize
               verticalPadding: Style.space(10)
               iconText: "󰍩"
-              text: root.messageEntries.length > 0 ? qsTr("Messages · %1").arg(root.messageEntries.length) : qsTr("Messages")
+              text: root.messageEntries.length > 0 ? strings.t("panel.messages").arg(root.messageEntries.length) : strings.t("panel.messages2")
               tooltipText: root.messagesReady ? "" : phone.capabilityText(root.activePhoneId, "messaging")
               enabled: root.messagesReady
               opacity: enabled ? 1.0 : 0.5
@@ -664,7 +673,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Open messages for %1").arg(phone.selectedDeviceName)
+              Accessible.name: strings.t("panel.openMessagesFor").arg(phone.selectedDeviceName)
               onClicked: root.openMessages({})
             }
 
@@ -673,8 +682,8 @@ Panel {
               fontSize: root.labelSize
               verticalPadding: Style.space(10)
               iconText: "󰅌"
-              text: qsTr("Clipboard")
-              tooltipText: enabled ? qsTr("Send the desktop clipboard to the phone") : phone.capabilityText(root.activePhoneId, "clipboard")
+              text: strings.t("panel.clipboard")
+              tooltipText: enabled ? strings.t("panel.sendTheDesktopClipboardToThePhone") : phone.capabilityText(root.activePhoneId, "clipboard")
               enabled: phone.canUseCapability(root.activePhoneId, "clipboard") && !phone.actionBusy
               opacity: enabled ? 1.0 : 0.5
               bordered: true
@@ -682,7 +691,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Send clipboard to %1").arg(phone.selectedDeviceName)
+              Accessible.name: strings.t("panel.sendClipboardTo").arg(phone.selectedDeviceName)
               onClicked: phone.sendClipboard(root.activePhoneId)
             }
 
@@ -691,7 +700,7 @@ Panel {
               fontSize: root.labelSize
               verticalPadding: Style.space(10)
               iconText: "󰌷"
-              text: qsTr("Text or link")
+              text: strings.t("panel.textOrLink")
               tooltipText: enabled ? "" : phone.capabilityText(root.activePhoneId, "sharing")
               selected: root.shareDeviceId !== ""
               enabled: root.shareDeviceId !== "" || phone.canUseCapability(root.activePhoneId, "sharing")
@@ -701,7 +710,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Send text or link to %1").arg(phone.selectedDeviceName)
+              Accessible.name: strings.t("panel.sendTextOrLinkTo").arg(phone.selectedDeviceName)
               onClicked: root.toggleShareText()
             }
 
@@ -710,7 +719,7 @@ Panel {
               fontSize: root.labelSize
               verticalPadding: Style.space(10)
               iconText: "󰈔"
-              text: qsTr("Files")
+              text: strings.t("panel.files")
               tooltipText: fileShare.canShare ? "" : phone.capabilityText(root.activePhoneId, "sharing")
               selected: root.showFiles
               bordered: true
@@ -718,7 +727,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Share files with %1").arg(phone.selectedDeviceName)
+              Accessible.name: strings.t("panel.shareFilesWith").arg(phone.selectedDeviceName)
               onClicked: root.toggleFiles()
             }
           }
@@ -731,7 +740,7 @@ Panel {
 
           Text {
             Layout.fillWidth: true
-            text: qsTr("To %1").arg(root.shareDeviceName)
+            text: strings.t("panel.to").arg(root.shareDeviceName)
             textFormat: Text.PlainText
             color: root.dim
             font.family: root.readingFontFamily
@@ -747,7 +756,7 @@ Panel {
               id: shareField
               objectName: "shareTextField"
               Layout.fillWidth: true
-              placeholderText: "Text or https://…"
+              placeholderText: strings.t("panel.textPlaceholder")
               foreground: root.foreground
               font.family: root.readingFontFamily
               onAccepted: if (text.trim() !== "" && !phone.actionBusy && phone.canUseCapability(root.shareDeviceId, "sharing")) {
@@ -756,7 +765,7 @@ Panel {
             }
 
             Button {
-              text: qsTr("Send")
+              text: strings.t("panel.send")
               enabled: shareField.text.trim() !== "" && !phone.actionBusy && phone.canUseCapability(root.shareDeviceId, "sharing")
               opacity: enabled ? 1.0 : 0.5
               bordered: true
@@ -764,7 +773,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Send text to %1").arg(root.shareDeviceName)
+              Accessible.name: strings.t("panel.sendTextTo").arg(root.shareDeviceName)
               onClicked: {
                 if (phone.shareText(root.shareDeviceId, shareField.text)) root.shareDeviceId = ""
               }
@@ -803,7 +812,7 @@ Panel {
 
           PanelSectionHeader {
             Layout.fillWidth: true
-            text: mediaSection.media.player !== "" ? qsTr("NOW PLAYING · %1").arg(String(mediaSection.media.player).toUpperCase()) : qsTr("NOW PLAYING")
+            text: mediaSection.media.player !== "" ? strings.t("panel.nowPLAYING").arg(String(mediaSection.media.player).toUpperCase()) : strings.t("panel.nowPLAYING2")
             foreground: root.foreground
             fontFamily: root.fontFamily
             fontSize: Math.max(12, Style.font.caption)
@@ -878,7 +887,7 @@ Panel {
 
             PanelActionButton {
               iconText: "󰒮"
-              tooltipText: qsTr("Previous track")
+              tooltipText: strings.t("panel.previousTrack")
               focusable: true
               foreground: root.foreground
               fontFamily: root.fontFamily
@@ -889,7 +898,7 @@ Panel {
 
             PanelActionButton {
               iconText: mediaSection.media.isPlaying ? "󰏤" : "󰐊"
-              tooltipText: mediaSection.media.isPlaying ? qsTr("Pause") : qsTr("Play")
+              tooltipText: mediaSection.media.isPlaying ? strings.t("panel.pause") : strings.t("panel.play")
               focusable: true
               bordered: true
               foreground: root.foreground
@@ -901,7 +910,7 @@ Panel {
 
             PanelActionButton {
               iconText: "󰒭"
-              tooltipText: qsTr("Next track")
+              tooltipText: strings.t("panel.nextTrack")
               focusable: true
               foreground: root.foreground
               fontFamily: root.fontFamily
@@ -994,7 +1003,7 @@ Panel {
 
           Text {
             Layout.fillWidth: true
-            text: qsTr("Message previews and notification contents are hidden. Counts remain visible. Open Messages to read a conversation, or change Panel message content in widget settings.")
+            text: strings.t("panel.messagePreviewsAndNotificationContentsAreHiddenC")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: root.dim
@@ -1015,14 +1024,14 @@ Panel {
 
             PanelSectionHeader {
               Layout.fillWidth: true
-              text: qsTr("MESSAGES · %1").arg(root.messageEntries.length)
+              text: strings.t("panel.messages3").arg(root.messageEntries.length)
               foreground: root.foreground
               fontFamily: root.fontFamily
               fontSize: Math.max(12, Style.font.caption)
             }
 
             Button {
-              text: qsTr("Clear")
+              text: strings.t("panel.clear")
               enabled: !phone.actionBusy
               visible: !root.panelContentHidden
               focusable: true
@@ -1031,7 +1040,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Clear messages in OmaLink and dismiss their phone notifications")
+              Accessible.name: strings.t("panel.clearMessagesInOmaLinkAndDismissTheirPhoneNotifi")
               onClicked: root.clearMessageEntries(root.messageEntries)
             }
           }
@@ -1058,7 +1067,7 @@ Panel {
               foreground: root.foreground
               activeFocusOnTab: true
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Open conversation with %1").arg(Model.conversationTitle(modelData))
+              Accessible.name: strings.t("panel.openConversationWith").arg(Model.conversationTitle(modelData, l10n))
               Keys.onReturnPressed: open()
               Keys.onEnterPressed: open()
               Keys.onSpacePressed: open()
@@ -1111,7 +1120,7 @@ Panel {
 
                     Text {
                       Layout.fillWidth: true
-                      text: Model.conversationTitle(unreadItem.modelData)
+                      text: Model.conversationTitle(unreadItem.modelData, l10n)
                       textFormat: Text.PlainText
                       color: root.foreground
                       font.family: root.readingFontFamily
@@ -1121,7 +1130,7 @@ Panel {
                     }
 
                     Text {
-                      text: Model.relativeTime(unreadItem.modelData.timestamp, phone.clockNow)
+                      text: Model.relativeTime(unreadItem.modelData.timestamp, phone.clockNow, l10n)
                       textFormat: Text.PlainText
                       color: root.dim
                       font.family: root.readingFontFamily
@@ -1132,7 +1141,7 @@ Panel {
                   Text {
                     visible: text !== ""
                     Layout.fillWidth: true
-                    text: Model.previewText(unreadItem.modelData)
+                    text: Model.previewText(unreadItem.modelData, l10n)
                     textFormat: Text.PlainText
                     color: root.dim
                     font.family: root.readingFontFamily
@@ -1159,15 +1168,15 @@ Panel {
 
             PanelSectionHeader {
               Layout.fillWidth: true
-              text: root.notifications.length > 0 ? qsTr("NOTIFICATIONS · %1").arg(root.notifications.length)
-                : qsTr("NOTIFICATIONS")
+              text: root.notifications.length > 0 ? strings.t("panel.notifications").arg(root.notifications.length)
+                : strings.t("panel.notifications2")
               foreground: root.foreground
               fontFamily: root.fontFamily
               fontSize: Math.max(12, Style.font.caption)
             }
 
             Button {
-              text: qsTr("Clear all")
+              text: strings.t("panel.clearAll")
               visible: !root.panelContentHidden && root.notifications.length > 0
               focusable: true
               fontSize: Math.max(12, root.labelSize - 1)
@@ -1175,7 +1184,7 @@ Panel {
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Dismiss all listed notifications on the phone")
+              Accessible.name: strings.t("panel.dismissAllListedNotificationsOnThePhone")
               onClicked: phone.dismissAllNotifications(root.activePhoneId)
             }
           }
@@ -1202,7 +1211,7 @@ Panel {
               foreground: root.foreground
               activeFocusOnTab: modelData.isConversation
               Accessible.role: modelData.isConversation ? Accessible.Button : Accessible.ListItem
-              Accessible.name: modelData.appName + ": " + Model.notificationDisplayTitle(modelData)
+              Accessible.name: modelData.appName + ": " + Model.notificationDisplayTitle(modelData, l10n)
               Keys.onReturnPressed: if (modelData.isConversation) open()
               Keys.onEnterPressed: if (modelData.isConversation) open()
 
@@ -1272,7 +1281,7 @@ Panel {
 
                   Text {
                     Layout.fillWidth: true
-                    text: Model.notificationDisplayTitle(notificationItem.modelData)
+                    text: Model.notificationDisplayTitle(notificationItem.modelData, l10n)
                     textFormat: Text.PlainText
                     color: root.foreground
                     font.family: root.readingFontFamily
@@ -1284,7 +1293,7 @@ Panel {
                   Text {
                     visible: text !== ""
                     Layout.fillWidth: true
-                    text: Model.notificationDisplayText(notificationItem.modelData)
+                    text: Model.notificationDisplayText(notificationItem.modelData, l10n)
                     textFormat: Text.PlainText
                     color: root.dim
                     font.family: root.readingFontFamily
@@ -1299,12 +1308,12 @@ Panel {
                   Layout.alignment: Qt.AlignTop
                   visible: notificationItem.modelData.replyable
                   iconText: "󰑚"
-                  tooltipText: qsTr("Reply")
+                  tooltipText: strings.t("panel.reply")
                   focusable: true
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   Accessible.role: Accessible.Button
-                  Accessible.name: qsTr("Reply to %1").arg(Model.notificationDisplayTitle(notificationItem.modelData))
+                  Accessible.name: strings.t("panel.replyTo").arg(Model.notificationDisplayTitle(notificationItem.modelData, l10n))
                   onClicked: {
                     root.notifReplyId = notificationItem.modelData.replyId
                     root.notifReplyDeviceId = root.activePhoneId
@@ -1318,12 +1327,12 @@ Panel {
                   Layout.alignment: Qt.AlignTop
                   visible: notificationItem.modelData.dismissable
                   iconText: "󰅖"
-                  tooltipText: qsTr("Dismiss on phone")
+                  tooltipText: strings.t("panel.dismissOnPhone")
                   focusable: true
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   Accessible.role: Accessible.Button
-                  Accessible.name: qsTr("Dismiss %1 on the phone").arg(Model.notificationDisplayTitle(notificationItem.modelData))
+                  Accessible.name: strings.t("panel.dismissOnThePhone").arg(Model.notificationDisplayTitle(notificationItem.modelData, l10n))
                   onClicked: phone.dismissNotification(root.activePhoneId, notificationItem.modelData.id)
                 }
               }
@@ -1337,7 +1346,7 @@ Panel {
 
             Text {
               Layout.fillWidth: true
-              text: qsTr("Reply to %1").arg(root.notifReplyTitle)
+              text: strings.t("panel.replyTo").arg(root.notifReplyTitle)
               textFormat: Text.PlainText
               color: root.dim
               font.family: root.readingFontFamily
@@ -1353,7 +1362,7 @@ Panel {
                 id: notifReplyField
                 objectName: "notificationReplyField"
                 Layout.fillWidth: true
-                placeholderText: qsTr("Reply")
+                placeholderText: strings.t("panel.reply")
                 foreground: root.foreground
                 font.family: root.readingFontFamily
                 onAccepted: if (!root.panelContentHidden && text.trim() !== "" && !phone.actionBusy && phone.canUseCapability(root.notifReplyDeviceId, "notifications")) {
@@ -1362,7 +1371,7 @@ Panel {
               }
 
               Button {
-                text: qsTr("Send")
+                text: strings.t("panel.send")
                 enabled: !root.panelContentHidden && notifReplyField.text.trim() !== "" && !phone.actionBusy && phone.canUseCapability(root.notifReplyDeviceId, "notifications")
                 opacity: enabled ? 1.0 : 0.5
                 bordered: true
@@ -1376,7 +1385,7 @@ Panel {
 
               PanelActionButton {
                 iconText: "󰅖"
-                tooltipText: qsTr("Cancel reply")
+                tooltipText: strings.t("panel.cancelReply")
                 focusable: true
                 foreground: root.foreground
                 fontFamily: root.fontFamily
@@ -1429,7 +1438,7 @@ Panel {
           PanelSeparator { Layout.fillWidth: true; foreground: root.foreground }
 
           PanelSectionHeader {
-            text: qsTr("PHONES · %1").arg(phone.devices.length)
+            text: strings.t("panel.phones").arg(phone.devices.length)
             foreground: root.foreground
             fontFamily: root.fontFamily
             fontSize: Math.max(12, Style.font.caption)
@@ -1438,7 +1447,7 @@ Panel {
           Text {
             visible: phone.discoveryTruncated
             Layout.fillWidth: true
-            text: qsTr("Showing up to 8 devices. Open Manage devices to see all devices.")
+            text: strings.t("panel.showingUpTo8DevicesOpenManageDevicesToSeeAllDevi")
             textFormat: Text.PlainText
             color: root.dim
             font.family: root.readingFontFamily
@@ -1503,7 +1512,7 @@ Panel {
 
                   Text {
                     Layout.fillWidth: true
-                    text: phone.canUseDevice(phoneRow.modelData.id) ? Model.batteryText(phoneRow.modelData) : phone.connectionText(phoneRow.modelData)
+                    text: phone.canUseDevice(phoneRow.modelData.id) ? Model.batteryText(phoneRow.modelData, l10n) : phone.connectionText(phoneRow.modelData)
                     textFormat: Text.PlainText
                     color: root.dim
                     font.family: root.readingFontFamily
@@ -1514,7 +1523,7 @@ Panel {
 
                 Text {
                   visible: phoneRow.isSelected
-                  text: qsTr("In use")
+                  text: strings.t("panel.inUse")
                   textFormat: Text.PlainText
                   color: root.muted
                   font.family: root.readingFontFamily
@@ -1524,7 +1533,7 @@ Panel {
 
                 Button {
                   visible: !phoneRow.isSelected
-                  text: qsTr("Use")
+                  text: strings.t("panel.use")
                   enabled: phone.canSelectDevice(phoneRow.modelData.id)
                   opacity: enabled ? 1.0 : 0.5
                   bordered: true
@@ -1533,7 +1542,7 @@ Panel {
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   Accessible.role: Accessible.Button
-                  Accessible.name: qsTr("Use %1 for messages and notifications").arg(phoneRow.modelData.name)
+                  Accessible.name: strings.t("panel.useForMessagesAndNotifications").arg(phoneRow.modelData.name)
                   onClicked: root.selectDevice(phoneRow.modelData.id)
                 }
               }
@@ -1553,7 +1562,7 @@ Panel {
             Layout.fillWidth: true
             visible: phone.devices.length > 0 || root.activePhoneId !== ""
             iconText: "󰒓"
-            text: qsTr("Manage devices")
+            text: strings.t("panel.manageDevices")
             fontSize: root.labelSize
             focusable: true
             foreground: root.foreground
@@ -1564,14 +1573,14 @@ Panel {
             objectName: "phoneSettingsButton"
             Layout.fillWidth: true
             iconText: "󰒓"
-            text: qsTr("Settings")
+            text: strings.t("panel.settings")
             selected: root.showSettings
             fontSize: root.labelSize
             focusable: true
             foreground: root.foreground
             fontFamily: root.fontFamily
             Accessible.role: Accessible.Button
-            Accessible.name: root.showSettings ? qsTr("Hide phone settings") : qsTr("Show phone settings")
+            Accessible.name: root.showSettings ? strings.t("panel.hidePhoneSettings") : strings.t("panel.showPhoneSettings")
             onClicked: root.showSettings = !root.showSettings
           }
         }
@@ -1585,27 +1594,27 @@ Panel {
             Button {
               visible: root.activePhoneId !== ""
               iconText: root.showCapabilities ? "󰅀" : "󰅂"
-              text: qsTr("Setup")
+              text: strings.t("panel.setup")
               selected: root.showCapabilities
               fontSize: root.labelSize
               focusable: true
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: root.showCapabilities ? qsTr("Hide phone setup") : qsTr("Phone setup and capabilities")
+              Accessible.name: root.showCapabilities ? strings.t("panel.hidePhoneSetup") : strings.t("panel.phoneSetupAndCapabilities")
               onClicked: root.showCapabilities = !root.showCapabilities
             }
 
             Button {
               iconText: root.showDiagnostics ? "󰅀" : "󰅂"
-              text: qsTr("Diagnostics")
+              text: strings.t("panel.diagnostics")
               selected: root.showDiagnostics
               fontSize: root.labelSize
               focusable: true
               foreground: root.foreground
               fontFamily: root.fontFamily
               Accessible.role: Accessible.Button
-              Accessible.name: root.showDiagnostics ? qsTr("Hide diagnostics") : qsTr("Connection diagnostics")
+              Accessible.name: root.showDiagnostics ? strings.t("panel.hideDiagnostics") : strings.t("panel.connectionDiagnostics")
               onClicked: {
                 root.showDiagnostics = !root.showDiagnostics
                 if (root.showDiagnostics) phone.loadDiagnostics()
@@ -1618,13 +1627,13 @@ Panel {
             Layout.fillWidth: true
             leftAlign: true
             iconText: root.showNotificationApps ? "󰅀" : "󰅂"
-            text: qsTr("Notification apps")
+            text: strings.t("panel.notificationApps")
             fontSize: root.labelSize
             focusable: true
             foreground: root.foreground
             fontFamily: root.fontFamily
             Accessible.role: Accessible.Button
-            Accessible.name: root.showNotificationApps ? qsTr("Hide notification apps") : qsTr("Show notification apps")
+            Accessible.name: root.showNotificationApps ? strings.t("panel.hideNotificationApps") : strings.t("panel.showNotificationApps")
             onClicked: root.showNotificationApps = !root.showNotificationApps
           }
 
@@ -1638,7 +1647,7 @@ Panel {
 
             Text {
               Layout.fillWidth: true
-              text: qsTr("Apps in the phone's current notifications, from up to 100 checked. This is not a list of installed apps. Mute hides an app in OmaLink only: the panel, popups and Clear all. The phone and KDE Connect are unchanged.")
+              text: strings.t("panel.appsInThePhoneSCurrentNotificationsFromUpTo100Ch")
               textFormat: Text.PlainText
               color: root.dim
               font.family: root.readingFontFamily
@@ -1679,16 +1688,16 @@ Panel {
 
                   ButtonGroup {
                     id: ruleButtons
-                    options: [{value: "default", label: qsTr("Default"), tooltip: qsTr("Use the Notification sources setting")},
-                      {value: "allow", label: qsTr("Allow"), tooltip: qsTr("Always list this app")},
-                      {value: "mute", label: qsTr("Mute"), tooltip: qsTr("Hide this app in OmaLink")}]
+                    options: [{value: "default", label: strings.t("panel.default"), tooltip: strings.t("panel.useTheNotificationSourcesSetting")},
+                      {value: "allow", label: strings.t("panel.allow"), tooltip: strings.t("panel.alwaysListThisApp")},
+                      {value: "mute", label: strings.t("panel.mute"), tooltip: strings.t("panel.hideThisAppInOmaLink")}]
                     value: appRow.rule
                     spacing: Style.space(4)
                     foreground: root.foreground
                     fontFamily: root.fontFamily
                     fontSize: Math.max(12, root.labelSize - 1)
                     Accessible.role: Accessible.Grouping
-                    Accessible.name: qsTr("Notification rule for %1").arg(appRow.label)
+                    Accessible.name: strings.t("panel.notificationRuleFor").arg(appRow.label)
                     onChanged: function(value) { root.setNotificationRule(appRow.key, value, appRow.label) }
                   }
                 }
@@ -1707,7 +1716,7 @@ Panel {
 
             Button {
               visible: Object.keys(root.activePhoneRules).length > 0
-              text: qsTr("Reset app rules for this phone")
+              text: strings.t("panel.resetAppRulesForThisPhone")
               bordered: true
               focusable: true
               fontSize: root.labelSize
@@ -1742,12 +1751,12 @@ Panel {
             rowSpacing: Style.space(4)
 
             Repeater {
-              model: [{key: "messaging", label: qsTr("Messages")},
-                {key: "sharing", label: qsTr("Files, text and links")},
-                {key: "clipboard", label: qsTr("Clipboard")},
-                {key: "notifications", label: qsTr("Notifications")},
-                {key: "ring", label: qsTr("Ring")},
-                {key: "media", label: qsTr("Media controls")}]
+              model: [{key: "messaging", label: strings.t("panel.messages2")},
+                {key: "sharing", label: strings.t("panel.filesTextAndLinks")},
+                {key: "clipboard", label: strings.t("panel.clipboard")},
+                {key: "notifications", label: strings.t("panel.notifications3")},
+                {key: "ring", label: strings.t("panel.ring2")},
+                {key: "media", label: strings.t("panel.mediaControls")}]
 
               Text {
                 required property var modelData
@@ -1832,12 +1841,12 @@ Panel {
               color: root.foreground
               font.family: "monospace"
               font.pixelSize: root.labelSize
-              Accessible.name: qsTr("Redacted connection diagnostics")
+              Accessible.name: strings.t("panel.redactedConnectionDiagnostics")
             }
           }
 
           Button {
-            text: qsTr("Refresh diagnostics")
+            text: strings.t("panel.refreshDiagnostics")
             iconText: "󰑐"
             enabled: !phone.diagnosticsBusy
             opacity: enabled ? 1.0 : 0.5

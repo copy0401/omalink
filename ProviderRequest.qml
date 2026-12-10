@@ -6,6 +6,8 @@ import Quickshell.Io
 Item {
   id: root
   required property string helperPath
+  // Set by the caller to Commons.Translations-backed l10n; English otherwise.
+  property var l10n: null
   property var currentWorker: null
   readonly property bool running: currentWorker !== null
   signal finished(var result)
@@ -16,13 +18,19 @@ Item {
   }
   function failure(code) {
     var messages = {
-      invalid_request: "The provider request is invalid or too large",
-      invalid_response: "The provider returned an invalid response",
-      response_too_large: "The provider response exceeded the size limit",
-      request_failed: "The provider request could not be completed",
-      request_timeout: "The provider request timed out"
+      invalid_request: ["provider.errorInvalidRequest", "The provider request is invalid or too large"],
+      invalid_response: ["provider.errorInvalidResponse", "The provider returned an invalid response"],
+      response_too_large: ["provider.errorResponseTooLarge", "The provider response exceeded the size limit"],
+      request_failed: ["provider.errorRequestFailed", "The provider request could not be completed"],
+      request_timeout: ["provider.errorRequestTimeout", "The provider request timed out"]
     }
-    return {ok:false, code:code, text:messages[code]}
+    var entry = Object.prototype.hasOwnProperty.call(messages, code) ? messages[code] : messages.invalid_response
+    var text = entry[1]
+    if (root.l10n && typeof root.l10n.t === "function") {
+      var translated = root.l10n.t(entry[0], entry[1])
+      if (typeof translated === "string" && translated.length > 0) text = translated
+    }
+    return {ok:false, code:code, text:text}
   }
   function start(request) {
     if (running) return false

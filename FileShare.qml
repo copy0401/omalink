@@ -11,6 +11,15 @@ import "FileShareModel.js" as Files
 
 Item {
   id: root
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  // Translator handed to the JS models, with the shell's number formatting.
+  readonly property var l10n: ({
+    t: function(key, fallback) { return strings.t(key, fallback) },
+    tn: function(key, count, fallback) { return strings.tn(key, count, fallback) },
+    formatNumber: function(value, decimals) { return Commons.I18n.formatNumber(value, decimals) }
+  })
   property string deviceId: ""
   property string deviceName: ""
   property bool canShare: false
@@ -51,7 +60,7 @@ Item {
   }
   function selectUrls(urls, capturedRoute) {
     if (!capturedRoute || capturedRoute.generation !== selectionGeneration || capturedRoute.id !== deviceId || !canShare || sending) return false
-    var parsed = Files.selection(urls)
+    var parsed = Files.selection(urls, l10n)
     if (!parsed.ok) {
       statusState = "failed"
       statusText = parsed.error
@@ -84,7 +93,7 @@ Item {
     sendProcess.command = ["timeout", "--kill-after=1s", "45s", helperPath, destinationId].concat(selectedPaths)
     statusState = "submitting"
     statusDestinationName = destinationName
-    statusText = qsTr("Submitting file request to KDE Connect…")
+    statusText = strings.t("fileShare.submittingFileRequestToKDEConnect")
     // A repeated click cannot resend an accepted or uncertain batch. Re-select
     // files explicitly if another request is needed after checking the phone.
     selectedPaths = []
@@ -95,7 +104,7 @@ Item {
 
   FileDialog {
     id: picker
-    title: qsTr("Choose files for %1").arg(root.pickerRoute ? root.pickerRoute.name : "")
+    title: strings.t("fileShare.chooseFilesFor").arg(root.pickerRoute ? root.pickerRoute.name : "")
     fileMode: FileDialog.OpenFiles
     options: root.useNativeDialog ? 0 : FileDialog.DontUseNativeDialog
     onAccepted: {
@@ -114,7 +123,7 @@ Item {
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: sendProcess.response = text }
     onExited: function(exitCode) {
       root.requestActive = false
-      var outcome = Files.result(response, exitCode, requestCount)
+      var outcome = Files.result(response, exitCode, requestCount, l10n)
       root.statusState = outcome.state
       root.statusText = outcome.text
       root.statusDestinationName = destinationName
@@ -127,8 +136,8 @@ Item {
     spacing: Style.space(6)
     Text {
       Layout.fillWidth: true
-      text: root.destinationId !== "" && root.selectedPaths.length ? qsTr("To %1 · %2 files").arg(root.destinationName).arg(root.selectedPaths.length)
-        : root.canShare ? qsTr("To %1").arg(String(root.deviceName || root.deviceId).slice(0, 256)) : qsTr("Connect a phone with file sharing enabled")
+      text: root.destinationId !== "" && root.selectedPaths.length ? strings.t("fileShare.toFiles").arg(root.destinationName).arg(root.selectedPaths.length)
+        : root.canShare ? strings.t("fileShare.to").arg(String(root.deviceName || root.deviceId).slice(0, 256)) : strings.t("fileShare.connectAPhoneWithFileSharingEnabled")
       textFormat: Text.PlainText
       color: Qt.darker(root.foreground, 1.55)
       font.family: root.fontFamily
@@ -170,9 +179,9 @@ Item {
             }
             PanelActionButton {
               iconText: "󰅖"
-              tooltipText: qsTr("Remove")
+              tooltipText: strings.t("fileShare.remove")
               Accessible.role: Accessible.Button
-              Accessible.name: qsTr("Remove %1").arg(modelData)
+              Accessible.name: strings.t("fileShare.remove2").arg(modelData)
               focusable: true
               enabled: !root.sending
               foreground: root.foreground
@@ -187,7 +196,7 @@ Item {
       spacing: Style.space(8)
       Button {
         iconText: "󰉋"
-        text: root.selectedPaths.length > 0 ? qsTr("Change") : qsTr("Choose files")
+        text: root.selectedPaths.length > 0 ? strings.t("fileShare.change") : strings.t("fileShare.chooseFiles")
         bordered: true
         focusable: true
         enabled: root.canShare && !root.sending
@@ -197,7 +206,7 @@ Item {
         onClicked: root.openPicker()
       }
       Button {
-        text: qsTr("Clear")
+        text: strings.t("fileShare.clear")
         focusable: true
         visible: root.selectedPaths.length > 0
         enabled: !root.sending
@@ -208,7 +217,7 @@ Item {
       Item { Layout.fillWidth: true }
       Button {
         iconText: "󰒊"
-        text: qsTr("Send files")
+        text: strings.t("fileShare.sendFiles")
         bordered: true
         focusable: true
         visible: root.selectedPaths.length > 0
@@ -222,7 +231,7 @@ Item {
     Text {
       Layout.fillWidth: true
       visible: root.statusText !== ""
-      text: root.statusDestinationName ? qsTr("%1: %2").arg(root.statusDestinationName).arg(root.statusText) : root.statusText
+      text: root.statusDestinationName ? strings.t("fileShare.text").arg(root.statusDestinationName).arg(root.statusText) : root.statusText
       textFormat: Text.PlainText
       color: root.foreground
       font.family: root.fontFamily
@@ -233,7 +242,7 @@ Item {
     }
     Text {
       Layout.fillWidth: true
-      text: qsTr("Up to 32 files and 8 GiB. Check KDE Connect and your phone for transfer results.")
+      text: strings.t("fileShare.upTo32FilesAnd8GiBCheckKDEConnectAndYourPhoneFor")
       textFormat: Text.PlainText
       color: Qt.darker(root.foreground, 1.55)
       font.family: root.fontFamily

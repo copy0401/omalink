@@ -1,3 +1,35 @@
+// Text helpers. QML passes the plugin's Commons.Translations object as `i18n`;
+// without it every function keeps returning the original English string, so the
+// Node model tests and callers that do not localize still work.
+function tr(i18n, key, fallback) {
+  if (i18n && typeof i18n.t === "function") {
+    var value = i18n.t(key, fallback)
+    if (typeof value === "string" && value.length > 0) return value
+  }
+  return fallback
+}
+
+function trn(i18n, key, count, one, other) {
+  var fallback = Number(count) === 1 ? one : other
+  if (i18n && typeof i18n.tn === "function") {
+    var value = i18n.tn(key, count, fallback)
+    if (typeof value === "string" && value.length > 0) return value
+  }
+  return fallback
+}
+
+function num(i18n, value, decimals) {
+  if (i18n && typeof i18n.formatNumber === "function") return i18n.formatNumber(value, decimals)
+  return String(value)
+}
+
+function fill(value, args) {
+  return String(value).replace(/%([1-9])/g, function(match, index) {
+    var arg = args[Number(index) - 1]
+    return arg === undefined || arg === null ? match : String(arg)
+  })
+}
+
 function defaultStatus() {
   return {
     schemaVersion: 0,
@@ -180,16 +212,20 @@ function parseDiagnostics(raw) {
   } catch (error) { return null }
 }
 
-function deviceSummary(devices) {
-  if (!devices || devices.length === 0) return "No phone connected"
+function deviceSummary(devices, i18n) {
+  if (!devices || devices.length === 0) return tr(i18n, "model.noPhoneConnected", "No phone connected")
   if (devices.length === 1) return devices[0].name
-  return devices.length + " phones connected"
+  return fill(trn(i18n, "model.phonesConnected", devices.length, "%1 phone connected", "%1 phones connected"),
+    [num(i18n, devices.length)])
 }
 
-function batteryText(device) {
+function batteryText(device, i18n) {
   if (!device || !device.battery || device.battery.charge === null || device.battery.charge === undefined)
-    return "Battery unavailable"
-  return device.battery.charge + "%" + (device.battery.charging ? " · Charging" : "")
+    return tr(i18n, "model.batteryUnavailable", "Battery unavailable")
+  var charge = num(i18n, device.battery.charge)
+  if (device.battery.charging)
+    return fill(tr(i18n, "model.batteryCharging", "%1% · Charging"), [charge])
+  return fill(tr(i18n, "model.battery", "%1%"), [charge])
 }
 
 function connectivityText(device) {
@@ -408,12 +444,12 @@ function attachmentKind(mimeType) {
   return "file"
 }
 
-function attachmentLabel(mimeType) {
+function attachmentLabel(mimeType, i18n) {
   var kind = attachmentKind(mimeType)
-  if (kind === "image") return "Photo"
-  if (kind === "video") return "Video"
-  if (kind === "audio") return "Audio"
-  return "Attachment"
+  if (kind === "image") return tr(i18n, "model.photo", "Photo")
+  if (kind === "video") return tr(i18n, "model.video", "Video")
+  if (kind === "audio") return tr(i18n, "model.audio", "Audio")
+  return tr(i18n, "model.attachment", "Attachment")
 }
 
 function thumbnailUri(attachment) {
@@ -472,13 +508,13 @@ function localImageSource(value) {
   return "file://" + segments.join("/")
 }
 
-function previewText(conversation) {
+function previewText(conversation, i18n) {
   if (!conversation) return ""
   var preview = String(conversation.preview || "")
   if (preview !== "") return preview
   var attachments = messageAttachments(conversation)
-  if (attachments.length > 0) return attachmentLabel(attachments[0].mimeType)
-  if (Number(conversation.attachmentCount) > 0) return "Attachment"
+  if (attachments.length > 0) return attachmentLabel(attachments[0].mimeType, i18n)
+  if (Number(conversation.attachmentCount) > 0) return tr(i18n, "model.attachment", "Attachment")
   return ""
 }
 
@@ -487,20 +523,22 @@ function redactedNotification(notification) {
   return text.indexOf("Sensitive notification content hidden") === 0
 }
 
-function notificationDisplayTitle(notification) {
+function notificationDisplayTitle(notification, i18n) {
   if (!notification) return ""
   var title = String(notification.title || "")
   if (title !== "") return title
   if (notification.isConversation)
-    return redactedNotification(notification) ? "Hidden text" : "New message"
+    return redactedNotification(notification) ? tr(i18n, "model.hiddenText", "Hidden text")
+      : tr(i18n, "model.newMessage", "New message")
   return String(notification.appName || "")
 }
 
-function notificationDisplayText(notification) {
+function notificationDisplayText(notification, i18n) {
   if (!notification) return ""
   if (redactedNotification(notification))
-    return notification.isConversation ? "Android hid it, likely a code. Check your phone."
-      : "Content hidden by the phone"
+    return notification.isConversation
+      ? tr(i18n, "model.androidHidCode", "Android hid it, likely a code. Check your phone.")
+      : tr(i18n, "model.contentHiddenByPhone", "Content hidden by the phone")
   return String(notification.text || "")
 }
 
@@ -587,11 +625,11 @@ function findConversationByTitle(conversations, title) {
   return matches.length === 1 ? matches[0] : null
 }
 
-function conversationTitle(conversation) {
-  if (!conversation) return "Unknown sender"
+function conversationTitle(conversation, i18n) {
+  if (!conversation) return tr(i18n, "model.unknownSender", "Unknown sender")
   var values = conversation.names && conversation.names.length ? conversation.names : conversation.addresses
   if (!values || !values.length)
-    return "Unknown sender"
+    return tr(i18n, "model.unknownSender", "Unknown sender")
   if (values.length === 1) return String(values[0])
   return String(values[0]) + " +" + (values.length - 1)
 }
@@ -617,17 +655,17 @@ function messageTimeFormat(barConfig) {
   return "HH:mm"
 }
 
-function relativeTime(timestamp, now) {
+function relativeTime(timestamp, now, i18n) {
   var value = Number(timestamp)
   if (!isFinite(value) || value <= 0) return ""
   var elapsed = Math.max(0, Number(now || Date.now()) - value)
   var minutes = Math.floor(elapsed / 60000)
-  if (minutes < 1) return "Now"
-  if (minutes < 60) return minutes + "m"
+  if (minutes < 1) return tr(i18n, "model.now", "Now")
+  if (minutes < 60) return fill(tr(i18n, "model.minutesShort", "%1m"), [num(i18n, minutes)])
   var hours = Math.floor(minutes / 60)
-  if (hours < 24) return hours + "h"
+  if (hours < 24) return fill(tr(i18n, "model.hoursShort", "%1h"), [num(i18n, hours)])
   var days = Math.floor(hours / 24)
-  if (days < 7) return days + "d"
+  if (days < 7) return fill(tr(i18n, "model.daysShort", "%1d"), [num(i18n, days)])
   var date = new Date(value)
   return (date.getMonth() + 1) + "/" + date.getDate()
 }

@@ -18,6 +18,15 @@ import "InboxEvents.js" as InboxEvents
 Item {
   id: root
 
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  // Translator handed to the JS models, with the shell's number formatting.
+  readonly property var l10n: ({
+    t: function(key, fallback) { return strings.t(key, fallback) },
+    tn: function(key, count, fallback) { return strings.tn(key, count, fallback) },
+    formatNumber: function(value, decimals) { return Commons.I18n.formatNumber(value, decimals) }
+  })
   // The shell injects its public, reactive bar settings into overlay plugins.
   property var shell: null
   readonly property string messageTimeFormat: Model.messageTimeFormat(shell ? shell.barConfig : null)
@@ -116,7 +125,7 @@ Item {
   }
 
   function initials(conversation) {
-    var title = Model.conversationTitle(conversation || {}).trim()
+    var title = Model.conversationTitle(conversation || {}, l10n).trim()
     var words = title.split(/\s+/)
     return (words.length > 1 ? words[0].charAt(0) + words[words.length - 1].charAt(0) : title.slice(0, 2)).toUpperCase()
   }
@@ -153,9 +162,9 @@ Item {
   function dayLabel(timestamp) {
     var date = new Date(Number(timestamp))
     var today = new Date(nowMs)
-    if (date.toDateString() === today.toDateString()) return qsTr("Today")
+    if (date.toDateString() === today.toDateString()) return strings.t("messages.today")
     today.setDate(today.getDate() - 1)
-    if (date.toDateString() === today.toDateString()) return qsTr("Yesterday")
+    if (date.toDateString() === today.toDateString()) return strings.t("messages.yesterday")
     return Qt.formatDate(date, "ddd, MMM d, yyyy")
   }
 
@@ -597,7 +606,7 @@ Item {
     // Drop old confirmations first; unresolved text stays available until close.
     var retained = SendState.pruneConfirmed(sendOperations)
     if (retained.length >= 100) {
-      error = "Local send activity is full. Copy any messages you need before closing this window."
+      error = strings.t("messages.activityFull")
       return null
     }
     var operation = SendState.create(String(++nextSendId), deviceId, conversation, number,
@@ -605,7 +614,7 @@ Item {
     if (!valid) operation.state = "failed"
     updateSendOperations(retained.concat([operation]))
     if (!valid) {
-      error = "Check the phone connection, recipient and message length (maximum 8192 UTF-8 bytes)."
+      error = strings.t("messages.checkSend")
       return null
     }
     return operation
@@ -707,7 +716,7 @@ Item {
     var isImage = Model.attachmentKind(attachment.mimeType) === "image"
     var cached = attachmentPaths["$" + unique] || ""
     if (attachmentProcess.running && attachmentFetchUnique !== unique) {
-      error = "Still fetching another attachment…"
+      error = strings.t("messages.stillFetchingAttachment")
       return
     }
     if (isImage) {
@@ -720,7 +729,7 @@ Item {
       return
     }
     if (attachmentProcess.running) {
-      if (attachmentFetchUnique !== unique) error = "Still fetching another attachment…"
+      if (attachmentFetchUnique !== unique) error = strings.t("messages.stillFetchingAttachment")
       return
     }
     error = ""
@@ -802,7 +811,7 @@ Item {
       cacheOrder = []
       contacts = []
       loading = false
-      error = result.error + " " + qsTr("Close and reopen BlueFerry history after resolving this.")
+      error = result.error + " " + strings.t("messages.closeAndReopenBlueFerryHistoryAfterResolvingThis")
       contactsError = error
     } else if (contactOnly) contactsError = result.error
     else error = result.error
@@ -821,10 +830,11 @@ Item {
   ProviderRequest {
     id: ferryThreads
     helperPath: root.pluginDir + "/bin/omalink-blueferry"
+    l10n: root.l10n
     property int generation: -1
     onFinished: function(transport) {
       if (!root.opened || !root.readOnlyProvider || generation !== root.generation) return
-      var result = BlueFerry.result(transport, "threads", root.backendOwner)
+      var result = BlueFerry.result(transport, "threads", root.backendOwner, l10n)
       root.loading = false
       if (!result.ok) { root.providerFailure(result, false); return }
       root.historyConversations = result.items
@@ -840,12 +850,13 @@ Item {
   ProviderRequest {
     id: ferryMessages
     helperPath: root.pluginDir + "/bin/omalink-blueferry"
+    l10n: root.l10n
     property int generation: -1
     property string threadId: ""
     onFinished: function(transport) {
       if (!root.opened || !root.readOnlyProvider || generation !== root.generation
           || !root.selectedConversation || root.selectedConversation.threadId !== threadId) return
-      var result = BlueFerry.result(transport, "messages", root.backendOwner)
+      var result = BlueFerry.result(transport, "messages", root.backendOwner, l10n)
       root.loading = false
       if (!result.ok) { root.providerFailure(result, false); return }
       root.setThreadMessages(threadId, result.items)
@@ -855,10 +866,11 @@ Item {
   ProviderRequest {
     id: ferryContacts
     helperPath: root.pluginDir + "/bin/omalink-blueferry"
+    l10n: root.l10n
     property int generation: -1
     onFinished: function(transport) {
       if (!root.opened || !root.readOnlyProvider || generation !== root.generation) return
-      var result = BlueFerry.result(transport, "contacts", root.backendOwner)
+      var result = BlueFerry.result(transport, "contacts", root.backendOwner, l10n)
       if (!result.ok) { root.providerFailure(result, true); return }
       root.contacts = result.items
       root.contactsError = ""
@@ -879,12 +891,12 @@ Item {
     }
     stderr: StdioCollector {
       waitForEnd: true
-      onStreamFinished: if (conversationProcess.current && String(text || "").trim() !== "") root.error = "Could not load messages"
+      onStreamFinished: if (conversationProcess.current && String(text || "").trim() !== "") root.error = strings.t("messages.couldNotLoadMessages")
     }
     onExited: function(exitCode) {
       if (!conversationProcess.current) { if (root.opened) Qt.callLater(root.refreshConversations); return }
       root.loading = false
-      if (exitCode !== 0) root.error = "Could not load messages"
+      if (exitCode !== 0) root.error = strings.t("messages.couldNotLoadMessages")
     }
   }
 
@@ -1052,7 +1064,7 @@ Item {
       if (!attachmentProcess.current) return
       if (exitCode !== 0) {
         if (root.viewerOpen && root.viewerPath === "") root.viewerOpen = false
-        root.error = "Could not fetch the attachment from the phone"
+        root.error = strings.t("messages.couldNotFetchAttachment")
       }
     }
   }
@@ -1071,7 +1083,7 @@ Item {
     }
     onExited: function(exitCode) {
       if (!openProcess.current) return
-      if (exitCode !== 0 && root.error === "") root.error = "OmaLink will not open this file"
+      if (exitCode !== 0 && root.error === "") root.error = strings.t("messages.willNotOpenFile")
     }
   }
 
@@ -1083,12 +1095,12 @@ Item {
       onRead: function(text) {
         if (!saveProcess.current) return
         var target = String(text || "").trim()
-        if (target !== "") root.viewerStatus = "Saved to " + target
+        if (target !== "") root.viewerStatus = strings.t("messages.savedTo").arg(target)
       }
     }
     onExited: function(exitCode) {
       if (!saveProcess.current) return
-      if (exitCode !== 0) root.viewerStatus = "Could not save the image"
+      if (exitCode !== 0) root.viewerStatus = strings.t("messages.couldNotSaveImage")
     }
   }
 
@@ -1158,7 +1170,7 @@ Item {
       if (!current) { result = null; return }
       root.loading = false
       if (exitCode !== 0 || result === null) {
-        root.error = "Could not load conversation"
+        root.error = strings.t("messages.couldNotLoadConversation")
         if (root.pendingReadEntry && root.pendingReadEntry.threadId === root.loadingThreadId)
           root.pendingReadEntry = null
       } else if (root.selectedConversation
@@ -1201,7 +1213,7 @@ Item {
     id: messagesWindow
     objectName: "messagesAppWindow"
     visible: false
-    title: "OmaLink Messages"
+    title: strings.t("messages.windowTitle")
     color: root.windowBackground
     implicitWidth: Style.space(1080)
     implicitHeight: Style.space(740)
@@ -1281,7 +1293,7 @@ Item {
                 Layout.fillWidth: true
                 Text {
                   Layout.fillWidth: true
-                  text: qsTr("Messages")
+                  text: strings.t("messages.messages")
                   color: root.foreground
                   font.family: root.readingFontFamily
                   font.pixelSize: Math.max(25, Style.font.display)
@@ -1291,7 +1303,7 @@ Item {
                   visible: !root.readOnlyProvider
                   enabled: !root.sending
                   iconText: "󰐕"
-                  tooltipText: qsTr("New message")
+                  tooltipText: strings.t("messages.newMessage")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.startCompose()
@@ -1299,7 +1311,7 @@ Item {
                 PanelActionButton {
                   visible: !root.wideLayout
                   iconText: "󰑐"
-                  tooltipText: qsTr("Refresh")
+                  tooltipText: strings.t("messages.refresh")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.refresh()
@@ -1307,7 +1319,7 @@ Item {
                 PanelActionButton {
                   visible: !root.wideLayout
                   iconText: "󰅖"
-                  tooltipText: qsTr("Close Messages")
+                  tooltipText: strings.t("messages.closeMessages")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.requestClose()
@@ -1317,7 +1329,7 @@ Item {
                 visible: root.error !== "" || root.filteredConversations.length === 0
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.error || (root.loading ? qsTr("Loading conversations…") : root.searchText ? qsTr("No matches") : qsTr("No conversations yet"))
+                text: root.error || (root.loading ? strings.t("messages.loadingConversations") : root.searchText ? strings.t("messages.noMatches") : strings.t("messages.noConversationsYet"))
                 color: root.dim
                 font.family: root.readingFontFamily
                 font.pixelSize: root.labelSize
@@ -1331,7 +1343,7 @@ Item {
                   id: searchField
                 focusPolicy: Qt.StrongFocus
                   Layout.fillWidth: true
-                  placeholderText: qsTr("Search conversations")
+                  placeholderText: strings.t("messages.searchConversations")
                   text: root.searchText
                   foreground: root.foreground
                   font.family: root.readingFontFamily
@@ -1347,7 +1359,7 @@ Item {
                 PanelActionButton {
                   visible: root.searchText !== ""
                   iconText: "󰅖"
-                  tooltipText: "Clear search"
+                  tooltipText: strings.t("messages.clearSearch")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: {
@@ -1376,7 +1388,7 @@ Item {
                   height: Style.space(88)
                   activeFocusOnTab: true
                   Accessible.role: Accessible.Button
-                  Accessible.name: Model.conversationTitle(modelData)
+                  Accessible.name: Model.conversationTitle(modelData, l10n)
                   Keys.onReturnPressed: root.selectThread(modelData)
                   Keys.onSpacePressed: root.selectThread(modelData)
                   readonly property bool selected: root.selectedConversation !== null
@@ -1427,7 +1439,7 @@ Item {
                         Layout.fillWidth: true
                         Text {
                           Layout.fillWidth: true
-                          text: Model.conversationTitle(modelData)
+                          text: Model.conversationTitle(modelData, l10n)
                           textFormat: Text.PlainText
                           color: root.foreground
                           font.family: root.readingFontFamily
@@ -1436,10 +1448,10 @@ Item {
                           elide: Text.ElideRight
                         }
                         Text {
-                          text: modelData.sendState === "unconfirmed" ? "Unconfirmed"
-                          : modelData.sendState === "failed" ? "Not submitted"
-                          : modelData.sendState ? "Pending"
-                          : Model.relativeTime(modelData.timestamp, root.nowMs)
+                          text: modelData.sendState === "unconfirmed" ? strings.t("messages.unconfirmed")
+                          : modelData.sendState === "failed" ? strings.t("messages.notSubmitted")
+                          : modelData.sendState ? strings.t("messages.pending")
+                          : Model.relativeTime(modelData.timestamp, root.nowMs, l10n)
                           textFormat: Text.PlainText
                           color: root.dim
                           font.family: root.readingFontFamily
@@ -1449,7 +1461,7 @@ Item {
 
                       Text {
                         Layout.fillWidth: true
-                        text: (modelData.incoming ? "" : "You: ") + Model.previewText(modelData)
+                        text: modelData.incoming ? Model.previewText(modelData, l10n) : strings.t("messages.youPreview").arg(Model.previewText(modelData, l10n))
                         textFormat: Text.PlainText
                         color: root.dim
                         font.family: root.readingFontFamily
@@ -1477,7 +1489,7 @@ Item {
               Rectangle { Layout.fillWidth: true; height: 1; color: root.separator }
               Text {
                 Layout.fillWidth: true
-                text: root.readOnlyProvider ? qsTr("BlueFerry · Local history") : root.deviceName
+                text: root.readOnlyProvider ? strings.t("messages.blueferryLocalHistory") : root.deviceName
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: root.dim
@@ -1504,7 +1516,7 @@ Item {
                 PanelActionButton {
                   visible: (!root.wideLayout && root.selectedConversation !== null) || root.composing || root.browsingContacts
                   iconText: "󰁍"
-                  tooltipText: "Back to conversations"
+                  tooltipText: strings.t("messages.backToConversations")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.showConversations()
@@ -1528,8 +1540,8 @@ Item {
                 Text {
                   Layout.fillWidth: true
                   text: root.selectedConversation
-                  ? Model.conversationTitle(root.selectedConversation)
-                  : (root.browsingContacts ? qsTr("Contacts") : root.composing ? "New message" : "Messages")
+                  ? Model.conversationTitle(root.selectedConversation, l10n)
+                  : (root.browsingContacts ? strings.t("messages.contacts") : root.composing ? strings.t("messages.newMessage") : strings.t("messages.messages"))
                   textFormat: Text.PlainText
                   elide: Text.ElideRight
                   color: root.foreground
@@ -1541,7 +1553,7 @@ Item {
                 Button {
                   fontSize: root.bodySize - 1
                   visible: !root.wideLayout && !root.readOnlyProvider && root.selectedConversation === null && !root.composing
-                  text: "New message"
+                  text: strings.t("messages.newMessage")
                   enabled: !root.readOnlyProvider
                   foreground: root.foreground
                   fontFamily: root.readingFontFamily
@@ -1552,7 +1564,7 @@ Item {
                 Button {
                   fontSize: root.bodySize - 1
                   visible: root.readOnlyProvider && !root.browsingContacts && root.selectedConversation === null
-                  text: qsTr("Contacts")
+                  text: strings.t("messages.contacts")
                   enabled: !root.providerInvalidated
                   focusable: true
                   onClicked: root.showProviderContacts()
@@ -1562,7 +1574,7 @@ Item {
                   visible: !root.composing
                   enabled: !root.providerInvalidated
                   iconText: "󰑐"
-                  tooltipText: "Refresh"
+                  tooltipText: strings.t("messages.refresh")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.refresh()
@@ -1570,7 +1582,7 @@ Item {
 
                 PanelActionButton {
                   iconText: "󰅖"
-                  tooltipText: qsTr("Close. Clears local activity; submitted sends may still finish.")
+                  tooltipText: strings.t("messages.closeClearsLocalActivitySubmittedSendsMayStillFi")
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.requestClose()
@@ -1579,7 +1591,7 @@ Item {
 
               Text {
                 Layout.fillWidth: true
-                text: root.readOnlyProvider ? qsTr("BlueFerry local history · Experimental") : qsTr("KDE Connect · %1").arg(root.deviceName)
+                text: root.readOnlyProvider ? strings.t("messages.blueferryLocalHistoryExperimental") : strings.t("messages.kdeConnect").arg(root.deviceName)
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: root.dim
@@ -1590,7 +1602,7 @@ Item {
               Text {
                 visible: root.readOnlyProvider
                 Layout.fillWidth: true
-                text: qsTr("Read-only, limited history observed by BlueFerry. It may be incomplete and is not tied to your selected KDE Connect phone. Viewing does not mark messages read.")
+                text: strings.t("messages.readOnlyLimitedHistoryObservedByBlueFerryItMayBe")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: root.dim
@@ -1616,7 +1628,7 @@ Item {
                   }
                   Text {
                     Layout.fillWidth: true
-                    text: qsTr("Select a conversation")
+                    text: strings.t("messages.selectAConversation")
                     horizontalAlignment: Text.AlignHCenter
                     color: root.foreground
                     font.family: root.readingFontFamily
@@ -1625,7 +1637,7 @@ Item {
                   }
                   Text {
                     Layout.fillWidth: true
-                    text: qsTr("Choose a thread on the left, or start a new message.")
+                    text: strings.t("messages.chooseAThreadOnTheLeftOrStartANewMessage")
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                     color: root.dim
@@ -1635,7 +1647,7 @@ Item {
                   Button {
                     visible: !root.readOnlyProvider
                     Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("New message")
+                    text: strings.t("messages.newMessage")
                     bordered: true
                     foreground: root.foreground
                     fontFamily: root.readingFontFamily
@@ -1651,8 +1663,7 @@ Item {
                 Text {
                   Layout.fillWidth: true
                   text: root.latestSend
-                  ? (root.latestSend.conversation ? Model.conversationTitle(root.latestSend.conversation) : root.latestSend.number)
-                  + ": " + SendState.label(root.latestSend.state) : ""
+                  ? strings.t("messages.sendStatus").arg(root.latestSend.conversation ? Model.conversationTitle(root.latestSend.conversation, l10n) : root.latestSend.number).arg(SendState.label(root.latestSend.state, l10n)) : ""
                   textFormat: Text.PlainText
                   wrapMode: Text.Wrap
                   color: root.dim
@@ -1661,7 +1672,7 @@ Item {
                 }
                 Button {
                   fontSize: root.bodySize - 1
-                  text: "Edit copy"
+                  text: strings.t("messages.editCopy")
                   visible: root.latestSend !== null && (root.latestSend.state === "failed" || root.latestSend.state === "unconfirmed")
                   enabled: !root.sending && !threadProcess.running
                   foreground: root.foreground
@@ -1673,7 +1684,7 @@ Item {
               Text {
                 visible: !root.browsingContacts && (root.selectedConversation !== null || root.composing) && (root.error !== "" || (!root.composing && (root.loading || (root.selectedConversation ? root.messages.length === 0 : root.filteredConversations.length === 0))))
                 Layout.fillWidth: true
-                text: root.error !== "" ? root.error : (root.loading ? "Loading…" : (root.selectedConversation ? "No messages" : (root.searchText === "" ? "No conversations" : "No matches")))
+                text: root.error !== "" ? root.error : (root.loading ? strings.t("messages.loadingList") : (root.selectedConversation ? strings.t("messages.noMessages") : (root.searchText === "" ? strings.t("messages.noConversations") : strings.t("messages.noMatches"))))
                 color: root.dim
                 font.family: root.readingFontFamily
                 font.pixelSize: root.bodySize
@@ -1685,7 +1696,7 @@ Item {
                 focusPolicy: Qt.StrongFocus
                 visible: root.browsingContacts
                 Layout.fillWidth: true
-                placeholderText: qsTr("Filter loaded contacts")
+                placeholderText: strings.t("messages.filterLoadedContacts")
                 text: root.searchText
                 foreground: root.foreground
                 font.family: root.readingFontFamily
@@ -1696,8 +1707,8 @@ Item {
               Text {
                 visible: root.browsingContacts
                 Layout.fillWidth: true
-                text: root.contactsError !== "" ? root.contactsError : ferryContacts.running ? qsTr("Loading contacts…")
-                : root.visibleProviderContacts.length === 0 ? qsTr("No contacts in this loaded subset") : ""
+                text: root.contactsError !== "" ? root.contactsError : ferryContacts.running ? strings.t("messages.loadingContacts")
+                : root.visibleProviderContacts.length === 0 ? strings.t("messages.noContactsInThisLoadedSubset") : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: root.dim
@@ -1892,7 +1903,7 @@ Item {
 
                               Text {
                                 anchors.centerIn: parent
-                                text: "Fetching…"
+                                text: strings.t("messages.fetching")
                                 color: "white"
                                 font.family: root.readingFontFamily
                                 font.pixelSize: root.labelSize
@@ -1915,7 +1926,7 @@ Item {
                               anchors.leftMargin: Style.space(8)
                               text: attachmentItem.fetching
                               ? "Fetching…"
-                              : Model.attachmentLabel(attachmentItem.modelData.mimeType)
+                              : Model.attachmentLabel(attachmentItem.modelData.mimeType, l10n)
                               textFormat: Text.PlainText
                               color: bubble.contentColor
                               font.family: root.readingFontFamily
@@ -1945,7 +1956,7 @@ Item {
                       }
                       Text {
                         visible: root.readOnlyProvider && modelData.bodyTruncated === true
-                        text: qsTr("Message shortened by the backend or display limit")
+                        text: strings.t("messages.messageShortenedByTheBackendOrDisplayLimit")
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -1992,8 +2003,8 @@ Item {
                     }
                     Button {
                       visible: !!modelData.sendState
-                      text: SendState.label(modelData.sendState)
-                      tooltipText: SendState.detail(modelData.sendState)
+                      text: SendState.label(modelData.sendState, l10n)
+                      tooltipText: SendState.detail(modelData.sendState, l10n)
                       focusable: true
                       fontSize: root.labelSize
                       horizontalPadding: Style.space(2)
@@ -2004,7 +2015,7 @@ Item {
                     }
                     Button {
                       visible: !!modelData.localSend && (modelData.sendState === "failed" || modelData.sendState === "unconfirmed")
-                      text: qsTr("Edit copy")
+                      text: strings.t("messages.editCopy")
                       focusable: true
                       fontSize: root.labelSize
                       verticalPadding: 0
@@ -2021,7 +2032,7 @@ Item {
                     anchors.topMargin: Style.space(8)
                     anchors.right: parent.right
                     width: parent.width * 0.78
-                    text: SendState.detail(modelData.sendState)
+                    text: SendState.detail(modelData.sendState, l10n)
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     color: root.dim
@@ -2034,7 +2045,7 @@ Item {
                 fontSize: root.bodySize - 1
                 visible: root.selectedConversation !== null && !root.followingLatest
                 Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Latest messages ↓")
+                text: strings.t("messages.latestMessages")
                 foreground: root.foreground
                 fontFamily: root.readingFontFamily
                 focusable: true
@@ -2049,7 +2060,7 @@ Item {
 
                 Text {
                   visible: !root.compactHeight
-                  text: "TO"
+                  text: strings.t("messages.toLabel")
                   color: root.dim
                   font.family: root.readingFontFamily
                   font.pixelSize: root.labelSize
@@ -2063,7 +2074,7 @@ Item {
                   objectName: "recipientInput"
                   Layout.fillWidth: true
                   enabled: !root.sending
-                  placeholderText: "Contact name or phone number"
+                  placeholderText: strings.t("messages.contactPlaceholder")
                   text: root.recipientQuery
                   foreground: root.foreground
                   font.family: root.readingFontFamily
@@ -2132,7 +2143,7 @@ Item {
 
                 Text {
                   visible: !root.compactHeight
-                  text: "MESSAGE"
+                  text: strings.t("messages.messageLabel")
                   color: root.dim
                   font.family: root.readingFontFamily
                   font.pixelSize: root.labelSize
@@ -2148,7 +2159,7 @@ Item {
                   Layout.fillHeight: true
                   enabled: !root.sending
                   textFormat: TextEdit.PlainText
-                  placeholderText: root.sending ? "Sending…" : "Write a message"
+                  placeholderText: root.sending ? strings.t("messages.sending") : strings.t("messages.writeMessage")
                   color: root.foreground
                   placeholderTextColor: root.dim
                   selectionColor: Commons.Color.menu.selectedBackground
@@ -2171,8 +2182,8 @@ Item {
 
                   Button {
                     fontSize: root.bodySize - 1
-                    text: "Back"
-                    tooltipText: qsTr("Keep this draft and return to conversations")
+                    text: strings.t("messages.back")
+                    tooltipText: strings.t("messages.keepThisDraftAndReturnToConversations")
                     enabled: !root.sending
                     foreground: root.foreground
                     fontFamily: root.readingFontFamily
@@ -2217,7 +2228,7 @@ Item {
                       activeFocusOnPress: true
                       focusPolicy: Qt.StrongFocus
                       enabled: !root.sending
-                      placeholderText: qsTr("Write a message…")
+                      placeholderText: strings.t("messages.writeAMessage")
                       textFormat: TextEdit.PlainText
                       color: root.foreground
                       placeholderTextColor: root.dim
@@ -2240,7 +2251,7 @@ Item {
                   }
 
                   Button {
-                    text: qsTr("Send")
+                    text: strings.t("messages.send")
                     iconText: "󰒊"
                     fontSize: root.bodySize - 1
                     horizontalPadding: Style.space(14)
@@ -2262,13 +2273,12 @@ Item {
                 Layout.fillWidth: true
                 visible: root.selectedConversation !== null || root.composing || root.browsingContacts
                 text: root.readOnlyProvider
-                ? (root.browsingContacts ? qsTr("Showing up to 200 cached contact addresses. Filtering searches this loaded subset.") : qsTr("Bounded local history · R to refresh · Esc to go back"))
+                ? (root.browsingContacts ? strings.t("messages.showingUpTo200CachedContactAddressesFilteringSea") : strings.t("messages.boundedLocalHistoryRToRefreshEscToGoBack"))
                 : root.selectedConversation
-                ? "Enter to send · Shift+Enter for a new line"
+                ? strings.t("messages.enterToSend")
                 : root.composing
-                ? "Choose a contact or enter a number · Esc keeps your draft"
-                : root.filteredConversations.length + " of " + root.conversations.length
-                + " conversations · / search · PgUp/PgDn · Home/End"
+                ? strings.t("messages.chooseContact")
+                : strings.tn("messages.conversationCount", root.conversations.length, "%1 of %2 conversations · / search · PgUp/PgDn · Home/End").arg(root.filteredConversations.length).arg(root.conversations.length)
                 color: root.dim
                 font.family: root.readingFontFamily
                 font.pixelSize: Math.max(11, root.labelSize - 1)
@@ -2303,7 +2313,7 @@ Item {
             spacing: Style.space(18)
             Text {
               Layout.fillWidth: true
-              text: qsTr("Keep your drafts?")
+              text: strings.t("messages.keepYourDrafts")
               textFormat: Text.PlainText
               color: root.foreground
               font.family: root.readingFontFamily
@@ -2312,7 +2322,7 @@ Item {
             }
             Text {
               Layout.fillWidth: true
-              text: qsTr("Closing clears your unsent drafts. Keep editing, or discard them and close.")
+              text: strings.t("messages.closingClearsYourUnsentDraftsKeepEditingOrDiscar")
               textFormat: Text.PlainText
               wrapMode: Text.Wrap
               color: root.dim
@@ -2326,7 +2336,7 @@ Item {
                 id: keepEditingButton
                 objectName: "keepEditingDrafts"
                 Layout.fillWidth: true
-                text: qsTr("Keep editing")
+                text: strings.t("messages.keepEditing")
                 fontFamily: root.readingFontFamily
                 fontSize: root.labelSize
                 foreground: root.foreground
@@ -2340,7 +2350,7 @@ Item {
                 id: discardDraftsButton
                 objectName: "discardDrafts"
                 Layout.fillWidth: true
-                text: qsTr("Discard and close")
+                text: strings.t("messages.discardAndClose")
                 fontFamily: root.readingFontFamily
                 fontSize: root.labelSize
                 foreground: root.foreground
@@ -2382,8 +2392,8 @@ Item {
             || viewerImage.status === Image.Loading
             || viewerImage.status === Image.Error
           text: viewerImage.status === Image.Error
-            ? "Could not display this image"
-            : "Fetching full image from the phone…"
+            ? strings.t("messages.couldNotDisplayImage")
+            : strings.t("messages.fetchingFullImage")
           color: "white"
           font.family: root.readingFontFamily
           font.pixelSize: root.bodySize
@@ -2412,7 +2422,7 @@ Item {
 
             Button {
               fontSize: root.bodySize - 1
-              text: "Open"
+              text: strings.t("messages.open")
               enabled: root.viewerPath !== ""
               foreground: "white"
               fontFamily: root.readingFontFamily
@@ -2422,7 +2432,7 @@ Item {
 
             Button {
               fontSize: root.bodySize - 1
-              text: "Save to Downloads"
+              text: strings.t("messages.saveToDownloads")
               enabled: root.viewerPath !== "" && !saveProcess.running
               foreground: "white"
               fontFamily: root.readingFontFamily
@@ -2436,7 +2446,7 @@ Item {
 
             Button {
               fontSize: root.bodySize - 1
-              text: "Close"
+              text: strings.t("messages.close")
               foreground: "white"
               fontFamily: root.readingFontFamily
               onClicked: root.closeViewer()

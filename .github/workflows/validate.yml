@@ -41,5 +41,7 @@ jobs:
         run: bash tests/qml.test.sh
       - name: Test authentication code detection
         run: python3 tests/mfa.test.py
+      - name: Test translation catalogs
+        run: python3 tests/i18n.test.py
       - name: Check shell scripts
         run: shellcheck -S warning bin/omalink bin/omalink-files tests/*.sh

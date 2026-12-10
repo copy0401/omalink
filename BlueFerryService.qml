@@ -1,8 +1,18 @@
 import QtQuick
+import qs.Commons as Commons
 import "BlueFerryModel.js" as BlueFerry
 
 Item {
   id: root
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  // Translator handed to the JS models, with the shell's number formatting.
+  readonly property var l10n: ({
+    t: function(key, fallback) { return strings.t(key, fallback) },
+    tn: function(key, count, fallback) { return strings.tn(key, count, fallback) },
+    formatNumber: function(value, decimals) { return Commons.I18n.formatNumber(value, decimals) }
+  })
   // Item.enabled is the explicit user opt-in. No discovery or activation while off.
   enabled: false
   property bool panelOpen: false
@@ -15,23 +25,23 @@ Item {
   readonly property string backendOwner: snapshot ? snapshot.backendOwner : ""
   readonly property bool refreshing: statusRequest.running
   readonly property bool canReadHistory: enabled && panelOpen && !!snapshot && snapshot.canReadHistory && failureCode === ""
-  readonly property string statusText: !enabled ? qsTr("BlueFerry is off in OmaLink")
-    : refreshing && !snapshot ? qsTr("Checking BlueFerry…")
-    : failureCode !== "" ? BlueFerry.errorText(failureCode)
-    : !snapshot ? qsTr("Open the panel to check BlueFerry")
-    : snapshot.connection === "ready" ? qsTr("Phone message profiles connected")
-    : snapshot.connection === "connecting" ? qsTr("BlueFerry is connecting to the phone")
-    : snapshot.connection === "authorization-required" ? qsTr("Allow message access on the iPhone in BlueFerry setup")
-    : snapshot.connection === "offline" ? qsTr("Phone offline; retained history may still be available")
-    : qsTr("Phone connection is unknown")
-  readonly property string storageText: !snapshot ? qsTr("Storage status is unavailable")
-    : snapshot.storage === "locked" ? qsTr("Unlock the desktop wallet in BlueFerry to view encrypted history")
-    : snapshot.storage === "disabled" || snapshot.storagePolicy === "none" ? qsTr("BlueFerry is set not to retain local history")
-    : snapshot.storage === "error" ? qsTr("BlueFerry could not read retained data. Check its storage settings.")
-    : snapshot.storage !== "ready" ? qsTr("BlueFerry storage availability is unknown")
-    : snapshot.storagePolicy === "encrypted" ? qsTr("BlueFerry retains encrypted history; OmaLink keeps this view in memory")
-    : snapshot.storagePolicy === "plaintext" ? qsTr("BlueFerry retains unencrypted history; OmaLink keeps this view in memory")
-    : qsTr("BlueFerry storage policy is unknown")
+  readonly property string statusText: !enabled ? strings.t("blueFerryService.blueferryIsOffInOmaLink")
+    : refreshing && !snapshot ? strings.t("blueFerryService.checkingBlueFerry")
+    : failureCode !== "" ? BlueFerry.errorText(failureCode, l10n)
+    : !snapshot ? strings.t("blueFerryService.openThePanelToCheckBlueFerry")
+    : snapshot.connection === "ready" ? strings.t("blueFerryService.phoneMessageProfilesConnected")
+    : snapshot.connection === "connecting" ? strings.t("blueFerryService.blueferryIsConnectingToThePhone")
+    : snapshot.connection === "authorization-required" ? strings.t("blueFerryService.allowMessageAccessOnTheIPhoneInBlueFerrySetup")
+    : snapshot.connection === "offline" ? strings.t("blueFerryService.phoneOfflineRetainedHistoryMayStillBeAvailable")
+    : strings.t("blueFerryService.phoneConnectionIsUnknown")
+  readonly property string storageText: !snapshot ? strings.t("blueFerryService.storageStatusIsUnavailable")
+    : snapshot.storage === "locked" ? strings.t("blueFerryService.unlockTheDesktopWalletInBlueFerryToViewEncrypted")
+    : snapshot.storage === "disabled" || snapshot.storagePolicy === "none" ? strings.t("blueFerryService.blueferryIsSetNotToRetainLocalHistory")
+    : snapshot.storage === "error" ? strings.t("blueFerryService.blueferryCouldNotReadRetainedDataCheckItsStorage")
+    : snapshot.storage !== "ready" ? strings.t("blueFerryService.blueferryStorageAvailabilityIsUnknown")
+    : snapshot.storagePolicy === "encrypted" ? strings.t("blueFerryService.blueferryRetainsEncryptedHistoryOmaLinkKeepsThis")
+    : snapshot.storagePolicy === "plaintext" ? strings.t("blueFerryService.blueferryRetainsUnencryptedHistoryOmaLinkKeepsTh")
+    : strings.t("blueFerryService.blueferryStoragePolicyIsUnknown")
 
   onEnabledChanged: reset()
   onPanelOpenChanged: reset()
@@ -54,9 +64,10 @@ Item {
   ProviderRequest {
     id: statusRequest
     helperPath: root.helperPath
+    l10n: root.l10n
     onFinished: function(transport) {
       if (!root.enabled || !root.panelOpen || root.requestGeneration !== root.generation) return
-      var outcome = BlueFerry.result(transport, "status", "")
+      var outcome = BlueFerry.result(transport, "status", "", l10n)
       if (!outcome.ok) {
         root.snapshot = null
         root.failureCode = outcome.code

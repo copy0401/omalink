@@ -395,6 +395,28 @@ Widget settings live in the bar widget configuration: **Refresh interval**,
 OmaLink stores no message data: the conversation cache lives in memory and is
 dropped when the Messages window closes.
 
+## Translations
+
+OmaLink follows the language picked under **Setup > Region > Language**, and a
+change applies live without restarting the shell. Strings live in flat JSON
+catalogs beside the QML, one file per Omarchy language code:
+
+```
+i18n/en.json       English source and fallback
+i18n/zh-TW.json    Traditional Chinese
+```
+
+To add a language, copy `en.json`, translate the values, and name the file with
+the code from `$OMARCHY_PATH/default/i18n/locales.json`. Keep `%1`, `%2` and
+other placeholders unchanged. Entries that count something use plural objects
+keyed by CLDR category (`one`, `other`, `few`, `many`); a missing category falls
+back to English. Missing keys fall back first to the base language (`zh` for
+`zh-TW`), then to `en.json`.
+
+`python3 tests/i18n.test.py` checks that every key used in QML and JavaScript
+exists, that catalogs carry the same keys, and that placeholders survive
+translation.
+
 ## Development
 
 Run the checks in an isolated desktop with [omabox](https://github.com/btsouth/omabox).

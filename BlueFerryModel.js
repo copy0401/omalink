@@ -50,33 +50,42 @@ function text(value, byteLimit, pointLimit, nonempty) {
   return !!size && (!nonempty || size.points > 0) && (!byteLimit || size.bytes <= byteLimit)
     && (!pointLimit || size.points <= pointLimit)
 }
-function errorText(code) {
-  var errors = {
-    invalid_request:"The BlueFerry request was not valid. Refresh and try again.",
-    dependency:"Install python-dbus for the system Python to read BlueFerry history.",
-    backend_unavailable:"BlueFerry is not running. Start it separately, then refresh.",
-    backend_changed:"BlueFerry restarted. Refresh before opening history again.",
-    api_incompatible:"This BlueFerry API is not supported. Check the installed backend version.",
-    storage_unavailable:"BlueFerry history is unavailable. Check its wallet and retention settings.",
-    authorization_required:"BlueFerry did not authorize this read. Check its setup and permissions.",
-    rate_limited:"BlueFerry is busy. Wait briefly, then refresh.",
-    response_too_large:"BlueFerry returned too much data for this view.",
-    invalid_response:"BlueFerry returned an invalid response. Refresh or check its version.",
-    thread_unavailable:"This conversation is no longer in BlueFerry's available history.",
-    read_failed:"Could not read BlueFerry history. Refresh or check the backend.",
-    request_failed:"Could not complete the BlueFerry request. Refresh to try again.",
-    request_timeout:"The BlueFerry request timed out. Refresh to try again."
+function tr(i18n, key, fallback) {
+  if (i18n && typeof i18n.t === "function") {
+    var value = i18n.t(key, fallback)
+    if (typeof value === "string" && value.length > 0) return value
   }
-  return Object.prototype.hasOwnProperty.call(errors, code) ? errors[code] : errors.invalid_response
+  return fallback
+}
+
+function errorText(code, i18n) {
+  var errors = {
+    invalid_request:["blueFerry.errorInvalidRequest", "The BlueFerry request was not valid. Refresh and try again."],
+    dependency:["blueFerry.errorDependency", "Install python-dbus for the system Python to read BlueFerry history."],
+    backend_unavailable:["blueFerry.errorBackendUnavailable", "BlueFerry is not running. Start it separately, then refresh."],
+    backend_changed:["blueFerry.errorBackendChanged", "BlueFerry restarted. Refresh before opening history again."],
+    api_incompatible:["blueFerry.errorApiIncompatible", "This BlueFerry API is not supported. Check the installed backend version."],
+    storage_unavailable:["blueFerry.errorStorageUnavailable", "BlueFerry history is unavailable. Check its wallet and retention settings."],
+    authorization_required:["blueFerry.errorAuthorizationRequired", "BlueFerry did not authorize this read. Check its setup and permissions."],
+    rate_limited:["blueFerry.errorRateLimited", "BlueFerry is busy. Wait briefly, then refresh."],
+    response_too_large:["blueFerry.errorResponseTooLarge", "BlueFerry returned too much data for this view."],
+    invalid_response:["blueFerry.errorInvalidResponse", "BlueFerry returned an invalid response. Refresh or check its version."],
+    thread_unavailable:["blueFerry.errorThreadUnavailable", "This conversation is no longer in BlueFerry's available history."],
+    read_failed:["blueFerry.errorReadFailed", "Could not read BlueFerry history. Refresh or check the backend."],
+    request_failed:["blueFerry.errorRequestFailed", "Could not complete the BlueFerry request. Refresh to try again."],
+    request_timeout:["blueFerry.errorRequestTimeout", "The BlueFerry request timed out. Refresh to try again."]
+  }
+  var entry = Object.prototype.hasOwnProperty.call(errors, code) ? errors[code] : errors.invalid_response
+  return tr(i18n, entry[0], entry[1])
 }
 function knownCode(code) {
   return ["invalid_request","dependency","backend_unavailable","backend_changed","api_incompatible",
     "storage_unavailable","authorization_required","rate_limited","response_too_large","invalid_response",
     "thread_unavailable","read_failed","request_failed","request_timeout"].indexOf(code) !== -1
 }
-function failure(code) {
+function failure(code, i18n) {
   var selected = knownCode(code) ? code : "invalid_response"
-  return {ok:false, code:selected, error:errorText(selected), items:[], backendOwner:"", canReadHistory:false}
+  return {ok:false, code:selected, error:errorText(selected, i18n), items:[], backendOwner:"", canReadHistory:false}
 }
 function noAttachments(item) {
   return item.attachmentCount === 0 && Array.isArray(item.attachments) && item.attachments.length === 0
@@ -103,18 +112,18 @@ function normalizeItem(item, operation) {
     timestamp:item.timestamp, unread:item.unread, incoming:item.incoming, isGroup:item.isGroup,
     messagesTruncated:item.messagesTruncated, attachments:[], attachmentCount:0}
 }
-function result(transport, operation, expectedOwner) {
-  if (["status","threads","messages","contacts"].indexOf(operation) === -1) return failure("invalid_request")
-  if (operation !== "status" && !owner(expectedOwner)) return failure("invalid_request")
-  if (!record(transport) || transport.ok !== true) return failure(record(transport) ? transport.code : "invalid_response")
+function result(transport, operation, expectedOwner, i18n) {
+  if (["status","threads","messages","contacts"].indexOf(operation) === -1) return failure("invalid_request", i18n)
+  if (operation !== "status" && !owner(expectedOwner)) return failure("invalid_request", i18n)
+  if (!record(transport) || transport.ok !== true) return failure(record(transport) ? transport.code : "invalid_response", i18n)
   var value = transport.data
   if (!record(value) || value.version !== 1 || typeof value.ok !== "boolean"
       || (value.operation !== operation && !(value.operation === null && value.code === "invalid_request" && !value.ok)))
-    return failure("invalid_response")
-  if (!value.ok) return transport.exitCode === 1 && knownCode(value.code) ? failure(value.code) : failure("invalid_response")
+    return failure("invalid_response", i18n)
+  if (!value.ok) return transport.exitCode === 1 && knownCode(value.code) ? failure(value.code, i18n) : failure("invalid_response", i18n)
   if (transport.exitCode !== 0 || value.apiVersion !== 2 || !validEndpoint(value.endpoint) || !owner(value.backendOwner))
-    return failure("invalid_response")
-  if (expectedOwner && value.backendOwner !== expectedOwner) return failure("backend_changed")
+    return failure("invalid_response", i18n)
+  if (expectedOwner && value.backendOwner !== expectedOwner) return failure("backend_changed", i18n)
   if (["ready","offline","connecting","authorization-required","unknown"].indexOf(value.connection) === -1
       || ["ready","locked","disabled","error","unknown"].indexOf(value.storage) === -1
       || ["encrypted","plaintext","none","unknown"].indexOf(value.storagePolicy) === -1
@@ -123,14 +132,14 @@ function result(transport, operation, expectedOwner) {
       || typeof value.canReadHistory !== "boolean" || !record(value.history)
       || value.history.coverage !== "observed-only" || value.history.truncated !== true
       || !Array.isArray(value.items) || value.items.length > 200 || (operation === "status" && value.items.length !== 0))
-    return failure("invalid_response")
+    return failure("invalid_response", i18n)
   if (value.canReadHistory && (value.storage !== "ready" || ["encrypted","plaintext"].indexOf(value.storagePolicy) === -1))
-    return failure("invalid_response")
-  if (operation !== "status" && !value.canReadHistory) return failure("storage_unavailable")
+    return failure("invalid_response", i18n)
+  if (operation !== "status" && !value.canReadHistory) return failure("storage_unavailable", i18n)
   var items = [], ids = []
   for (var i = 0; i < value.items.length; i++) {
     var item = normalizeItem(value.items[i],operation)
-    if (!item || (operation === "threads" && ids.indexOf(item.threadId) !== -1)) return failure("invalid_response")
+    if (!item || (operation === "threads" && ids.indexOf(item.threadId) !== -1)) return failure("invalid_response", i18n)
     if (operation === "threads") ids.push(item.threadId)
     items.push(item)
   }

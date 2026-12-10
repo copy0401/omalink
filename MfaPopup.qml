@@ -9,6 +9,8 @@ import qs.Ui
 
 Item {
   id: root
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   property string barPosition: "top"
   property real barSize: 0
   property var entries: []
@@ -135,7 +137,7 @@ Item {
 
                 Text {
                   Layout.fillWidth: true
-                  text: qsTr("Verification code")
+                  text: strings.t("mfa.verificationCode")
                   textFormat: Text.PlainText
                   color: Commons.Color.foreground
                   font.family: Style.font.family
@@ -149,7 +151,7 @@ Item {
                   foreground: Commons.Color.foreground
                   fontFamily: Style.font.family
                   Accessible.role: Accessible.Button
-                  Accessible.name: qsTr("Dismiss verification code")
+                  Accessible.name: strings.t("mfa.dismissVerificationCode")
                   onClicked: root.remove(toast.modelData.id)
                 }
               }
@@ -166,18 +168,18 @@ Item {
                   font.family: Style.font.family
                   font.pixelSize: Style.font.title
                   font.bold: true
-                  Accessible.name: qsTr("Verification code %1").arg(text)
+                  Accessible.name: strings.t("mfa.verificationCode2").arg(text)
                 }
 
                 Button {
-                  text: root.copiedId === toast.modelData.id ? qsTr("Copied") : qsTr("Copy code")
+                  text: root.copiedId === toast.modelData.id ? strings.t("mfa.copied") : strings.t("mfa.copyCode")
                   enabled: root.copyingId === -1 && root.copiedId !== toast.modelData.id
                   focusable: true
                   bordered: true
                   foreground: Commons.Color.foreground
                   fontFamily: Style.font.family
                   Accessible.role: Accessible.Button
-                  Accessible.name: qsTr("Copy verification code %1").arg(toast.modelData.code)
+                  Accessible.name: strings.t("mfa.copyVerificationCode").arg(toast.modelData.code)
                   onClicked: root.copyCode(toast.modelData.id, toast.modelData.code)
                 }
               }
@@ -185,7 +187,7 @@ Item {
               Text {
                 visible: root.copyErrorId === toast.modelData.id
                 Layout.fillWidth: true
-                text: qsTr("Could not copy code. Try again.")
+                text: strings.t("mfa.couldNotCopyCodeTryAgain")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: Commons.Color.foreground

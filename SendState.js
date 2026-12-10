@@ -178,21 +178,29 @@ function conversations(history, operations) {
   return rows.sort(function(left, right) { return Number(right.timestamp) - Number(left.timestamp) })
 }
 
-function detail(state) {
-  if (state === "submitting") return "Submitting…"
-  if (state === "accepted") return "Accepted by KDE Connect · checking phone history"
-  if (state === "confirmed-in-history") return "Matching message found in phone history · delivery not verified"
-  if (state === "failed") return "Not submitted · edit the message to try again"
-  if (state === "unconfirmed") return "Unconfirmed · check your phone before sending again"
+function tr(i18n, key, fallback) {
+  if (i18n && typeof i18n.t === "function") {
+    var value = i18n.t(key, fallback)
+    if (typeof value === "string" && value.length > 0) return value
+  }
+  return fallback
+}
+
+function detail(state, i18n) {
+  if (state === "submitting") return tr(i18n, "sendState.submittingDetail", "Submitting…")
+  if (state === "accepted") return tr(i18n, "sendState.acceptedDetail", "Accepted by KDE Connect · checking phone history")
+  if (state === "confirmed-in-history") return tr(i18n, "sendState.confirmedDetail", "Matching message found in phone history · delivery not verified")
+  if (state === "failed") return tr(i18n, "sendState.failedDetail", "Not submitted · edit the message to try again")
+  if (state === "unconfirmed") return tr(i18n, "sendState.unconfirmedDetail", "Unconfirmed · check your phone before sending again")
   return ""
 }
 
-function label(state) {
-  if (state === "submitting") return "Sending…"
-  if (state === "accepted") return "Waiting for phone…"
-  if (state === "confirmed-in-history") return "In phone history"
-  if (state === "failed") return "Not sent"
-  if (state === "unconfirmed") return "Check phone"
+function label(state, i18n) {
+  if (state === "submitting") return tr(i18n, "sendState.submittingLabel", "Sending…")
+  if (state === "accepted") return tr(i18n, "sendState.acceptedLabel", "Waiting for phone…")
+  if (state === "confirmed-in-history") return tr(i18n, "sendState.confirmedLabel", "In phone history")
+  if (state === "failed") return tr(i18n, "sendState.failedLabel", "Not sent")
+  if (state === "unconfirmed") return tr(i18n, "sendState.unconfirmedLabel", "Check phone")
   return ""
 }
 

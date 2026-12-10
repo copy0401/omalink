@@ -12,6 +12,35 @@ var phoneLimit = 16
 var nameLimit = 256
 var scanLimit = 100
 
+function tr(i18n, key, fallback) {
+  if (i18n && typeof i18n.t === "function") {
+    var value = i18n.t(key, fallback)
+    if (typeof value === "string" && value.length > 0) return value
+  }
+  return fallback
+}
+
+function trn(i18n, key, count, one, other) {
+  var fallback = Number(count) === 1 ? one : other
+  if (i18n && typeof i18n.tn === "function") {
+    var value = i18n.tn(key, count, fallback)
+    if (typeof value === "string" && value.length > 0) return value
+  }
+  return fallback
+}
+
+function num(i18n, value, decimals) {
+  if (i18n && typeof i18n.formatNumber === "function") return i18n.formatNumber(value, decimals)
+  return String(value)
+}
+
+function fill(value, args) {
+  return String(value).replace(/%([1-9])/g, function(match, index) {
+    var arg = args[Number(index) - 1]
+    return arg === undefined || arg === null ? match : String(arg)
+  })
+}
+
 function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }
@@ -270,36 +299,58 @@ function appRows(sources, rules) {
   return rows
 }
 
-function appRowDetail(row) {
-  var parts = [row.nameOnly ? "Name only; other apps may share it" : row.packageName]
-  parts.push(row.observed ? (row.count === 1 ? "1 current" : row.count + " current") : "None current")
+function appRowDetail(row, i18n) {
+  var parts = [row.nameOnly
+    ? tr(i18n, "notificationPolicy.nameOnly", "Name only; other apps may share it")
+    : row.packageName]
+  parts.push(row.observed
+    ? fill(trn(i18n, "notificationPolicy.currentCount", row.count, "%1 current", "%1 current"),
+      [num(i18n, row.count)])
+    : tr(i18n, "notificationPolicy.noneCurrent", "None current"))
   return parts.join(" · ")
 }
 
-function appRowStatus(row) {
-  if (row.state === "mute") return "Muted in OmaLink"
-  if (row.state === "allow") return "Always listed"
-  if (row.sourceAllowed === true) return "Listed by Notification sources"
-  if (row.sourceAllowed === false) return "Hidden by Notification sources"
-  return "Follows Notification sources"
+function appRowStatus(row, i18n) {
+  if (row.state === "mute") return tr(i18n, "notificationPolicy.muted", "Muted in OmaLink")
+  if (row.state === "allow") return tr(i18n, "notificationPolicy.alwaysListed", "Always listed")
+  if (row.sourceAllowed === true) return tr(i18n, "notificationPolicy.listedBySources", "Listed by Notification sources")
+  if (row.sourceAllowed === false) return tr(i18n, "notificationPolicy.hiddenBySources", "Hidden by Notification sources")
+  return tr(i18n, "notificationPolicy.followsSources", "Follows Notification sources")
 }
 
 // Explains an empty or partial list without implying anything about the
 // phone's installed apps or permissions. Clear all is only mentioned while the
 // panel offers it.
-function summaryLines(sources, visibleCount, clearAvailable) {
+function summaryLines(sources, visibleCount, clearAvailable, i18n) {
   if (!sources) return []
   var lines = []
   var hidden = sources.hidden + Math.max(0, sources.listed - visibleCount)
-  if (sources.examined === 0) lines.push("KDE Connect reports no phone notifications right now.")
-  else if (visibleCount === 0 && hidden > 0)
-    lines.push(hidden === 1 ? "1 phone notification is hidden by your filters." : hidden + " phone notifications are hidden by your filters.")
-  else if (hidden > 0) lines.push(hidden + " more hidden by your filters.")
-  if (sources.permitted > sources.listed && visibleCount > 0)
-    lines.push("Showing " + visibleCount + " of " + sources.permitted + " matching."
-      + (clearAvailable ? " Clear all dismisses all " + sources.permitted + " on the phone." : ""))
-  if (sources.scanTruncated)
-    lines.push("Only the first " + scanLimit + " phone notifications were checked." + (clearAvailable ? " Clear all stops there too." : ""))
+  if (sources.examined === 0) {
+    lines.push(tr(i18n, "notificationPolicy.noNotifications",
+      "KDE Connect reports no phone notifications right now."))
+  } else if (visibleCount === 0 && hidden > 0) {
+    lines.push(fill(trn(i18n, "notificationPolicy.allHidden", hidden,
+      "1 phone notification is hidden by your filters.",
+      "%1 phone notifications are hidden by your filters."), [num(i18n, hidden)]))
+  } else if (hidden > 0) {
+    lines.push(fill(tr(i18n, "notificationPolicy.moreHidden", "%1 more hidden by your filters."),
+      [num(i18n, hidden)]))
+  }
+  if (sources.permitted > sources.listed && visibleCount > 0) {
+    var line = fill(tr(i18n, "notificationPolicy.showingOf", "Showing %1 of %2 matching."),
+      [num(i18n, visibleCount), num(i18n, sources.permitted)])
+    if (clearAvailable)
+      line += " " + fill(tr(i18n, "notificationPolicy.clearAllDismisses",
+        "Clear all dismisses all %1 on the phone."), [num(i18n, sources.permitted)])
+    lines.push(line)
+  }
+  if (sources.scanTruncated) {
+    var scan = fill(tr(i18n, "notificationPolicy.onlyFirstChecked",
+      "Only the first %1 phone notifications were checked."), [num(i18n, scanLimit)])
+    if (clearAvailable)
+      scan += " " + tr(i18n, "notificationPolicy.clearAllStops", "Clear all stops there too.")
+    lines.push(scan)
+  }
   return lines
 }
 

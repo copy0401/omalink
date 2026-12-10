@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons as Commons
 import "Model.js" as Model
 import "NotificationPolicy.js" as NotificationPolicy
 import "ProviderModel.js" as Providers
@@ -8,6 +9,8 @@ import "ProviderModel.js" as Providers
 Item {
   id: root
 
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   property var settings: ({})
   property bool panelOpen: false
   property bool installed: false
@@ -23,21 +26,21 @@ Item {
   property string diagnosticsStatus: ""
   readonly property bool diagnosticsBusy: diagnosticsProcess.running
   readonly property bool stale: lastSuccessAt > 0 && clockNow - lastSuccessAt > Math.max(60000, (panelOpen ? 3 : refreshIntervalSec) * 2000)
-  readonly property string freshnessText: lastSuccessAt <= 0 ? qsTr("No successful refresh yet")
-    : (stale ? qsTr("Outdated · last checked %1") : qsTr("Last checked %1")).arg(Qt.formatTime(new Date(lastSuccessAt), "hh:mm:ss"))
+  readonly property string freshnessText: lastSuccessAt <= 0 ? strings.t("service.noSuccessfulRefreshYet")
+    : (stale ? strings.t("service.outdatedLastChecked") : strings.t("service.lastChecked")).arg(Qt.formatTime(new Date(lastSuccessAt), "hh:mm:ss"))
   readonly property string selectedDeviceId: Model.selectedDeviceId(devices, String(setting("selectedDeviceId", "")))
   readonly property var selectedEndpoint: Providers.kdeEndpoint(selectedDeviceId)
   readonly property string selectedEndpointKey: Providers.endpointKey(selectedEndpoint)
   readonly property var selectedDevice: Model.deviceById(devices, selectedDeviceId)
   readonly property string selectedDeviceName: selectedDevice ? selectedDevice.name
-    : String(setting("selectedDeviceName", "Selected phone")).slice(0, 256)
+    : String(setting("selectedDeviceName", strings.t("service.selectedPhone"))).slice(0, 256)
   readonly property bool selectedDeviceReady: canUseDevice(selectedDeviceId)
-  readonly property string statusText: !statusReady ? qsTr("Checking…")
-    : statusFailed ? qsTr("Could not refresh phone status. Actions paused.")
-    : !installed ? qsTr("KDE Connect is not installed")
-    : stale ? qsTr("Phone status is outdated. Refresh to use actions.")
+  readonly property string statusText: !statusReady ? strings.t("service.checking")
+    : statusFailed ? strings.t("service.couldNotRefreshPhoneStatusActionsPaused")
+    : !installed ? strings.t("service.kdeConnectIsNotInstalled")
+    : stale ? strings.t("service.phoneStatusIsOutdatedRefreshToUseActions")
     : selectedDeviceId !== "" ? selectedDeviceName + (selectedDeviceReady ? "" : " · " + connectionText(selectedDevice))
-    : devices.length > 1 ? qsTr("Choose a phone below") : qsTr("No phone connected")
+    : devices.length > 1 ? strings.t("service.chooseAPhoneBelow") : strings.t("service.noPhoneConnected")
   property string actionStatus: ""
   property string privateDestinationName: ""
   readonly property bool actionBusy: actionProcess.running || privateAction.running
@@ -109,21 +112,21 @@ Item {
   readonly property bool connected: installed && !statusFailed && !stale && devices.some(Model.deviceReady)
 
   function connectionText(device) {
-    if (!device) return qsTr("Offline or unavailable")
-    if (device.paired === false) return qsTr("Pairing required")
-    if (device.reachable === false) return qsTr("Offline")
-    return Model.deviceReady(device) ? qsTr("Connected") : qsTr("Connection unknown")
+    if (!device) return strings.t("service.offlineOrUnavailable")
+    if (device.paired === false) return strings.t("service.pairingRequired")
+    if (device.reachable === false) return strings.t("service.offline")
+    return Model.deviceReady(device) ? strings.t("service.connected") : strings.t("service.connectionUnknown")
   }
 
   function setupText(device) {
-    if (statusFailed) return qsTr("Refresh the connection before using phone actions.")
-    if (stale) return qsTr("Connection information is outdated. Refresh to check this phone.")
+    if (statusFailed) return strings.t("service.refreshTheConnectionBeforeUsingPhoneActions")
+    if (stale) return strings.t("service.connectionInformationIsOutdatedRefreshToCheckThi")
     if (device && device.paired === false)
-      return qsTr("Open Manage devices and pair this phone. Approve the request on both devices.")
+      return strings.t("service.openManageDevicesAndPairThisPhoneApproveTheReque")
     if (!device || device.reachable === false)
-      return qsTr("Open KDE Connect on the phone and connect both devices to the same network. Check pairing and your firewall if it stays offline.")
-    if (!Model.deviceReady(device)) return qsTr("KDE Connect could not confirm pairing and reachability. Refresh or open Manage devices.")
-    return qsTr("Task availability comes from KDE Connect plugins. Phone permissions may still be required; missing data does not prove permission was denied.")
+      return strings.t("service.openKDEConnectOnThePhoneAndConnectBothDevicesToT")
+    if (!Model.deviceReady(device)) return strings.t("service.kdeConnectCouldNotConfirmPairingAndReachabilityR")
+    return strings.t("service.taskAvailabilityComesFromKDEConnectPluginsPhoneP")
   }
 
   function canSelectDevice(deviceId) {
@@ -135,20 +138,20 @@ Item {
   }
 
   function capabilityText(deviceId, capability) {
-    if (statusFailed || stale) return qsTr("Refresh connection")
+    if (statusFailed || stale) return strings.t("service.refreshConnection")
     var device = Model.deviceById(devices, deviceId)
     if (!Model.deviceReady(device)) return connectionText(device)
     var state = Model.capabilityState(device, capability)
-    if (state === "available") return qsTr("Available through KDE Connect")
-    if (state === "disabled") return qsTr("Enable this plugin in Manage devices")
-    if (state === "unsupported") return qsTr("Not supported by this connection")
-    return qsTr("Availability unknown; check KDE Connect on both devices")
+    if (state === "available") return strings.t("service.availableThroughKDEConnect")
+    if (state === "disabled") return strings.t("service.enableThisPluginInManageDevices")
+    if (state === "unsupported") return strings.t("service.notSupportedByThisConnection")
+    return strings.t("service.availabilityUnknownCheckKDEConnectOnBothDevices")
   }
 
   function loadDiagnostics() {
     if (diagnosticsProcess.running) return
     diagnosticsText = ""
-    diagnosticsStatus = qsTr("Checking diagnostics…")
+    diagnosticsStatus = strings.t("service.checkingDiagnostics")
     diagnosticsProcess.running = true
   }
 
@@ -159,7 +162,7 @@ Item {
   function actionTarget(deviceId, capability) {
     if (capability ? canUseCapability(deviceId, capability) : canUseDevice(deviceId)) return true
     actionStatus = capability && canUseDevice(deviceId) ? capabilityText(deviceId, capability)
-      : qsTr("Phone unavailable. Refresh its connection before trying again.")
+      : strings.t("service.phoneUnavailableRefreshItsConnectionBeforeTrying")
     clearActionStatus.restart()
     return false
   }
@@ -210,23 +213,23 @@ Item {
 
   function ring(deviceId) {
     if (actionBusy || !actionTarget(deviceId, "ring")) return
-    actionStatus = "Ringing phone…"
-    actionSuccess = qsTr("Ring requested for %1").arg(Model.deviceById(devices, deviceId).name)
+    actionStatus = strings.t("service.ringingPhone")
+    actionSuccess = strings.t("service.ringRequestedFor").arg(Model.deviceById(devices, deviceId).name)
     actionProcess.command = [helperPath, "ring", String(deviceId)]
     actionProcess.running = true
   }
 
   function sendClipboard(deviceId) {
     if (actionBusy || !actionTarget(deviceId, "clipboard")) return
-    actionStatus = "Sending clipboard…"
-    actionSuccess = qsTr("Clipboard request sent to %1").arg(Model.deviceById(devices, deviceId).name)
+    actionStatus = strings.t("service.sendingClipboard")
+    actionSuccess = strings.t("service.clipboardRequestSentTo").arg(Model.deviceById(devices, deviceId).name)
     actionProcess.command = [helperPath, "clipboard", String(deviceId)]
     actionProcess.running = true
   }
 
   function shareText(deviceId, value) {
     if (!value || actionBusy || !actionTarget(deviceId, "sharing")) return false
-    actionStatus = "Sending to phone…"
+    actionStatus = strings.t("service.sendingToPhone")
     privateDestinationName = Model.deviceById(devices, deviceId).name
     clearActionStatus.stop()
     return privateAction.start({version:1, operation:"share", deviceId:String(deviceId), body:String(value)})
@@ -241,23 +244,23 @@ Item {
       return /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$/.test(String(id)) && all.indexOf(id) === index
     }).slice(0, 25)
     if (ids.length === 0 || actionBusy || !actionTarget(deviceId, "notifications")) return
-    actionStatus = "Dismissing notification…"
-    actionSuccess = qsTr("Dismissal requested for %1").arg(Model.deviceById(devices, deviceId).name)
+    actionStatus = strings.t("service.dismissingNotification")
+    actionSuccess = strings.t("service.dismissalRequestedFor").arg(Model.deviceById(devices, deviceId).name)
     actionProcess.command = [helperPath, "dismiss", String(deviceId)].concat(ids)
     actionProcess.running = true
   }
 
   function dismissAllNotifications(deviceId) {
     if (actionBusy || !actionTarget(deviceId, "notifications")) return
-    actionStatus = "Clearing notifications…"
-    actionSuccess = qsTr("Notification clearing requested for %1").arg(Model.deviceById(devices, deviceId).name)
+    actionStatus = strings.t("service.clearingNotifications")
+    actionSuccess = strings.t("service.notificationClearingRequestedFor").arg(Model.deviceById(devices, deviceId).name)
     actionProcess.command = withNotify([helperPath, "dismiss-all", String(deviceId)])
     actionProcess.running = true
   }
 
   function replyToNotification(deviceId, replyId, message) {
     if (!replyId || !message || actionBusy || !actionTarget(deviceId, "notifications")) return false
-    actionStatus = "Sending reply…"
+    actionStatus = strings.t("service.sendingReply")
     privateDestinationName = Model.deviceById(devices, deviceId).name
     clearActionStatus.stop()
     return privateAction.start({version:1, operation:"notify-reply", deviceId:String(deviceId), replyId:String(replyId), body:String(message)})
@@ -302,14 +305,14 @@ Item {
       onStreamFinished: {
         var report = Model.parseDiagnostics(text)
         root.diagnosticsText = report ? JSON.stringify(report, null, 2) : ""
-        root.diagnosticsStatus = report ? qsTr("Select and copy this report. It excludes phone names, IDs, addresses and message contents.")
-          : qsTr("Could not read diagnostics. Try again.")
+        root.diagnosticsStatus = report ? strings.t("service.selectAndCopyThisReportItExcludesPhoneNamesIDsAd")
+          : strings.t("service.couldNotReadDiagnosticsTryAgain")
       }
     }
     onExited: function(exitCode) {
       if (exitCode !== 0) {
         root.diagnosticsText = ""
-        root.diagnosticsStatus = qsTr("Could not read diagnostics. Try again.")
+        root.diagnosticsStatus = strings.t("service.couldNotReadDiagnosticsTryAgain")
       }
     }
   }
@@ -409,7 +412,7 @@ Item {
   Process {
     id: actionProcess
     onExited: function(exitCode) {
-      root.actionStatus = exitCode === 0 ? root.actionSuccess : "Action failed"
+      root.actionStatus = exitCode === 0 ? root.actionSuccess : strings.t("service.actionFailed")
       clearActionStatus.restart()
       root.refresh()
     }
