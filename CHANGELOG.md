@@ -4,8 +4,8 @@
 
 - Follow Omarchy's UI language. The panel, Messages window, file sharing,
   verification-code popup and every model-generated status or error string now
-  read from `i18n/` catalogs and switch live. Ships English and Traditional
-  Chinese (`zh-TW`).
+  read from `i18n/` catalogs and switch live. Ships English, Traditional and
+  Simplified Chinese, Japanese and Korean.
 - Report enabled KDE Connect backends (for example LAN) in diagnostics, so a
   disabled LAN backend no longer looks like the phone is simply missing.
 - Document Hyprland setup fixes: enabling the LAN backend, installing sshfs

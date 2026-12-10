@@ -404,6 +404,9 @@ catalogs beside the QML, one file per Omarchy language code:
 ```
 i18n/en.json       English source and fallback
 i18n/zh-TW.json    Traditional Chinese
+i18n/zh-CN.json    Simplified Chinese
+i18n/ja.json       Japanese
+i18n/ko.json       Korean
 ```
 
 To add a language, copy `en.json`, translate the values, and name the file with
