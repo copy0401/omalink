@@ -2,6 +2,8 @@
 
 Your phone, native to Omarchy.
 
+**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
 OmaLink is a themed Omarchy Shell plugin powered by KDE Connect. It puts the
 phone controls and information that matter directly in the bar, without a web
 account or cloud relay. An optional experimental view reads local iPhone history
